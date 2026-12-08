@@ -148,15 +148,11 @@ const InvoiceDocument = forwardRef(function InvoiceDocument({ invoice, template,
           </div>
         </div>
 
-        {/* Totals */}
+        {/* Totals: tax summary, amount in words and notes on the left; totals on the right */}
         <div className="mt-5 flex items-start justify-between gap-8">
           <div className="min-w-0 flex-1">
-            <div className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase">
-              Amount in words
-            </div>
-            <div className="mt-0.5 font-medium">{amountInWords(v.grandTotal)}</div>
             {v.taxTable && (
-              <div className="mt-4">
+              <div>
                 <div className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase">Tax summary</div>
                 <table className="mt-1 w-full border-separate rounded border border-slate-300 text-[12px]" style={{ borderSpacing: 0 }}>
                   <thead>
@@ -189,6 +185,10 @@ const InvoiceDocument = forwardRef(function InvoiceDocument({ invoice, template,
                 </table>
               </div>
             )}
+            <div className={v.taxTable ? 'mt-3.5' : ''}>
+              <div className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase">Amount in words</div>
+              <div className="mt-0.5 font-medium">{amountInWords(v.grandTotal)}</div>
+            </div>
             {v.notes && (
               <div className="mt-4">
                 <div className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase">Notes</div>
