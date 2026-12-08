@@ -81,8 +81,8 @@ export function buildView(invoice, template, totals) {
     contact: [t.phone && `Ph: ${t.phone}`, t.email].filter(Boolean).join('   |   '),
     website: t.website?.trim() || '',
     gstin: t.gstin?.trim() || '',
-    // GSTIN, and on tax invoices the business's state next to it.
-    taxLine: [t.gstin?.trim() && `GSTIN: ${t.gstin.trim()}`, gst && homeState && `State: ${homeState}`]
+    // Only tax invoices show the business's GSTIN and state.
+    taxLine: [gst && t.gstin?.trim() && `GSTIN: ${t.gstin.trim()}`, gst && homeState && `State: ${homeState}`]
       .filter(Boolean)
       .join('   |   '),
     meta,
