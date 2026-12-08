@@ -320,6 +320,11 @@ export function InvoicePdf({ v, images, qrSize }) {
                 <Text style={{ color: C.faint }}>{v.terms}</Text>
               </View>
             )}
+            {v.quoteNote && (
+              <Text style={{ marginTop: px(16), textAlign: 'center', fontSize: px(11.5), fontStyle: 'normal', color: C.faint }}>
+                {v.quoteNote}
+              </Text>
+            )}
             {v.footerNote && (
               <Text style={{ marginTop: px(20), textAlign: 'center', fontSize: px(12), fontWeight: 500, color }}>
                 {v.footerNote}

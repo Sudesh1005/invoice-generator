@@ -14,11 +14,12 @@ import {
 } from './syncMerge'
 
 // Everything is kept in the browser's IndexedDB, one key per collection.
-export const STORE_KEYS = ['templates', 'templateVersions', 'invoices', 'products', 'customers', 'settings', 'draft']
+export const STORE_KEYS = ['templates', 'templateVersions', 'invoices', 'quotations', 'products', 'customers', 'settings', 'draft']
 
 export const DEFAULT_SETTINGS = {
   prefix: 'INV-',
   nextNumber: 1,
+  quotePrefix: 'QT-',
   defaultTemplateId: null,
   lastBackup: null,
 }
@@ -27,6 +28,7 @@ const DEFAULTS = {
   templates: [],
   templateVersions: [],
   invoices: [],
+  quotations: [],
   products: [],
   customers: [],
   settings: DEFAULT_SETTINGS,
@@ -36,7 +38,7 @@ const DEFAULTS = {
 function normalize(src) {
   const d = {}
   for (const k of STORE_KEYS) d[k] = src?.[k] ?? DEFAULTS[k]
-  for (const k of ['templates', 'templateVersions', 'invoices', 'products', 'customers'])
+  for (const k of ['templates', 'templateVersions', 'invoices', 'quotations', 'products', 'customers'])
     if (!Array.isArray(d[k])) d[k] = []
   d.settings = { ...DEFAULT_SETTINGS, ...(d.settings || {}) }
   const migrated = migrateInvoices(d.invoices, d.templates, d.templateVersions)
@@ -208,7 +210,7 @@ export function StoreProvider({ children }) {
     },
     hasData: () => {
       const d = ref.current
-      return !!(d.templates.length || d.invoices.length || d.products.length || d.customers.length)
+      return !!(d.templates.length || d.invoices.length || d.quotations.length || d.products.length || d.customers.length)
     },
   }
   const syncRef = useRef(sync)

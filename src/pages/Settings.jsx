@@ -7,7 +7,7 @@ import { DriveCard } from '../components/DriveUI'
 import { cleanPrefix, fyOf, fyReset, MAX_NUMBER_LENGTH, nextNumberFor } from '../lib/invoice'
 import { downloadBlob, formatBytes, sizeOf, today } from '../lib/utils'
 
-const BACKUP_KEYS = ['templates', 'templateVersions', 'invoices', 'products', 'customers', 'settings']
+const BACKUP_KEYS = ['templates', 'templateVersions', 'invoices', 'quotations', 'products', 'customers', 'settings']
 
 export default function Settings({ go }) {
   const { data, update, replaceAll, toast } = useStore()
@@ -16,6 +16,7 @@ export default function Settings({ go }) {
   const fileRef = useRef(null)
   const thisFy = fyOf(today())
   const next = nextNumberFor(data, today())
+  const nextQuote = nextNumberFor(data, today(), 'quotation')
   // The starting number set for this year (a new year starts from 1).
   const counter = !fyReset(settings) || (settings.fy || thisFy) === thisFy ? settings.nextNumber : 1
 
@@ -40,7 +41,7 @@ export default function Settings({ go }) {
       if (json?.app !== 'invoice-generator' || typeof json.data !== 'object')
         throw new Error('This is not an Invoice Generator backup file')
       const d = json.data
-      const summary = `${d.templates?.length ?? 0} templates, ${d.invoices?.length ?? 0} invoices`
+      const summary = `${d.templates?.length ?? 0} templates, ${d.invoices?.length ?? 0} invoices, ${d.quotations?.length ?? 0} quotations`
       const where = sync.connected ? ' on this phone and in Google Drive' : ' in the app'
       if (!confirm(`Restore ${summary}?\n\nThis REPLACES everything currently${where}.`)) return
       await replaceAll({ ...d, draft: null })
@@ -145,6 +146,19 @@ export default function Settings({ go }) {
         <p className="mt-3 text-sm text-slate-500">
           Next invoice: <span className="font-semibold text-slate-800">{next.number}</span>
         </p>
+        <div className="mt-4 grid grid-cols-2 items-end gap-3">
+          <Field label="Quotation prefix">
+            <input
+              className="input"
+              maxLength={8}
+              value={settings.quotePrefix ?? 'QT-'}
+              onChange={(e) => update('settings', (s) => ({ ...s, quotePrefix: cleanPrefix(e.target.value) }))}
+            />
+          </Field>
+          <p className="pb-3 text-sm text-slate-500">
+            Next quotation: <span className="font-semibold text-slate-800">{nextQuote.number}</span>
+          </p>
+        </div>
         <p className="mt-1 text-xs text-slate-500">
           Numbers go in order with no gaps, and a number already used is never given again.
         </p>
@@ -191,7 +205,7 @@ function StorageCard() {
 
   const parts = [
     ['Templates', data.templates.length, sizeOf(data.templates) + sizeOf(data.templateVersions), 'bg-indigo-500'],
-    ['Invoices', data.invoices.length, sizeOf(data.invoices), 'bg-emerald-500'],
+    ['Invoices & quotations', data.invoices.length + data.quotations.length, sizeOf(data.invoices) + sizeOf(data.quotations), 'bg-emerald-500'],
     ['Products & customers', data.products.length + data.customers.length, sizeOf(data.products) + sizeOf(data.customers), 'bg-amber-500'],
     ['Draft & settings', null, sizeOf(data.draft) + sizeOf(data.settings), 'bg-slate-400'],
   ]

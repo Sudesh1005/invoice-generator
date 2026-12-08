@@ -1,4 +1,4 @@
-import { r2, today, uid } from './utils'
+import { addDays, r2, today, uid } from './utils'
 import { emptyCustomer } from './customers'
 
 export const GST_RATES = [0, 3, 5, 12, 18, 28, 40]
@@ -25,9 +25,14 @@ export function fyOf(date) {
 /** Numbering restarts every financial year unless turned off in Settings. */
 export const fyReset = (settings) => settings.fyReset !== false
 
+// Invoices and quotations each have their own number series, kept in these settings fields.
+const SERIES = {
+  invoice: { list: 'invoices', prefix: (s) => s.prefix ?? '', next: 'nextNumber', fy: 'fy' },
+  quotation: { list: 'quotations', prefix: (s) => s.quotePrefix ?? 'QT-', next: 'quoteNext', fy: 'quoteFy' },
+}
+
 /** "INV-0005/26-27", or "INV-0005" when numbering does not restart each year. */
-export const formatNumber = (settings, n, fy) =>
-  `${settings.prefix ?? ''}${String(n).padStart(4, '0')}${fyReset(settings) ? `/${fy}` : ''}`
+const formatNumber = (prefix, reset, n, fy) => `${prefix}${String(n).padStart(4, '0')}${reset ? `/${fy}` : ''}`
 
 // GST rules: at most 16 characters, only letters, digits, "-" and "/".
 export const MAX_NUMBER_LENGTH = 16
@@ -35,52 +40,105 @@ export const cleanPrefix = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-/** The running number inside an invoice number made by formatNumber, or 0 if it isn't one. */
-function seqOf(settings, number, fy) {
-  const re = new RegExp(
-    `^${escapeRe(settings.prefix ?? '')}(\\d+)${fyReset(settings) ? escapeRe(`/${fy}`) : ''}$`,
-  )
+/** The running number inside a number made by formatNumber, or 0 if it isn't one. */
+function seqOf(prefix, reset, number, fy) {
+  const re = new RegExp(`^${escapeRe(prefix)}(\\d+)${reset ? escapeRe(`/${fy}`) : ''}$`)
   const m = re.exec(String(number || '').trim())
   return m ? parseInt(m[1], 10) : 0
 }
 
 /**
- * The number a new invoice dated `date` gets: one more than the highest already used in its
- * financial year (cancelled invoices count, so a number is never given out twice), and never
- * below the starting number set in Settings for the current year.
+ * The number a new invoice (or quotation) dated `date` gets: one more than the highest already
+ * used in its financial year (cancelled invoices count, so a number is never given out twice),
+ * and never below the starting number set in Settings for the current year.
  */
-export function nextNumberFor(data, date) {
-  const { settings, invoices } = data
+export function nextNumberFor(data, date, kind = 'invoice') {
+  const { settings } = data
+  const sr = SERIES[kind]
+  const prefix = sr.prefix(settings)
+  const reset = fyReset(settings)
   const fy = fyOf(date || today())
-  const counterFy = settings.fy || fyOf(today())
-  const start = Number(settings.nextNumber) || 1
-  const base = !fyReset(settings) || counterFy === fy ? start : 1
-  const highest = invoices.reduce((h, i) => Math.max(h, seqOf(settings, i.number, fy)), 0)
+  const counterFy = settings[sr.fy] || fyOf(today())
+  const start = Number(settings[sr.next]) || 1
+  const base = !reset || counterFy === fy ? start : 1
+  const highest = (data[sr.list] || []).reduce((h, i) => Math.max(h, seqOf(prefix, reset, i.number, fy)), 0)
   const n = Math.max(base, highest + 1)
-  return { n, fy, number: formatNumber(settings, n, fy) }
+  return { n, fy, number: formatNumber(prefix, reset, n, fy) }
 }
 
-/** Settings after saving a new invoice numbered n in financial year fy. */
-export function afterNumberUsed(s, n, fy) {
-  const cur = Number(s.nextNumber) || 1
-  if (!fyReset(s)) return { ...s, nextNumber: Math.max(cur, n + 1) }
-  const counterFy = s.fy || fyOf(today())
-  if (fy === counterFy) return { ...s, fy, nextNumber: Math.max(cur, n + 1) }
-  if (fy > counterFy) return { ...s, fy, nextNumber: n + 1 } // first invoice of a new year
-  return s // a back-dated invoice in an earlier year leaves this year's counter alone
+/** Settings after saving a new invoice (or quotation) numbered n in financial year fy. */
+export function afterNumberUsed(s, n, fy, kind = 'invoice') {
+  const sr = SERIES[kind]
+  const cur = Number(s[sr.next]) || 1
+  if (!fyReset(s)) return { ...s, [sr.next]: Math.max(cur, n + 1) }
+  const counterFy = s[sr.fy] || fyOf(today())
+  if (fy === counterFy) return { ...s, [sr.fy]: fy, [sr.next]: Math.max(cur, n + 1) }
+  if (fy > counterFy) return { ...s, [sr.fy]: fy, [sr.next]: n + 1 } // first one of a new year
+  return s // a back-dated one in an earlier year leaves this year's counter alone
 }
 
 export const isCancelled = (inv) => inv?.status === 'cancelled'
 
-export function newInvoice(data) {
+// ----- Quotations -----
+// A quotation is saved like an invoice (same fields) with kind 'quotation'. Its dueDate is the
+// "Valid until" date. status: undefined (open) | 'accepted' | 'rejected' | 'converted'.
+export const QUOTE_VALID_DAYS = 15
+export const isQuote = (doc) => doc?.kind === 'quotation'
+export const kindOf = (doc) => (isQuote(doc) ? 'quotation' : 'invoice')
+export const listOf = (doc) => (isQuote(doc) ? 'quotations' : 'invoices')
+
+/** open | accepted | rejected | converted | expired (open or accepted past its Valid until date). */
+export function quoteStatus(q, on = today()) {
+  if (q.status === 'converted' || q.status === 'rejected') return q.status
+  if (q.dueDate && q.dueDate < on) return 'expired'
+  return q.status === 'accepted' ? 'accepted' : 'open'
+}
+
+export const QUOTE_STATUS = {
+  open: ['Open', 'bg-sky-50 text-sky-700 ring-sky-200'],
+  accepted: ['Accepted', 'bg-emerald-50 text-emerald-700 ring-emerald-200'],
+  rejected: ['Rejected', 'bg-slate-100 text-slate-600 ring-slate-200'],
+  expired: ['Expired', 'bg-amber-50 text-amber-700 ring-amber-200'],
+  converted: ['Converted', 'bg-violet-50 text-violet-700 ring-violet-200'],
+}
+
+/** The form's draft switched between invoice and quotation: new number series and due date. */
+export function switchKind(draft, kind, data) {
+  const { kind: _old, ...rest } = draft // eslint-disable-line no-unused-vars
+  return {
+    ...rest,
+    ...(kind === 'quotation' ? { kind } : {}),
+    number: nextNumberFor(data, draft.date, kind).number,
+    dueDate: kind === 'quotation' ? addDays(draft.date || today(), QUOTE_VALID_DAYS) : '',
+  }
+}
+
+/** A new invoice draft filled from a quotation; saving it marks the quotation converted. */
+export function invoiceFromQuote(q, data) {
+  // eslint-disable-next-line no-unused-vars
+  const { kind, status, invoiceId, invoiceNumber, createdAt, updatedAt, total, ...rest } = q
+  return {
+    ...rest,
+    id: uid(),
+    templateVersionId: null, // the invoice uses the business details as they are now
+    number: nextNumberFor(data, today()).number,
+    date: today(),
+    dueDate: '',
+    items: q.items.map((i) => ({ ...i, id: uid() })),
+    fromQuote: { id: q.id, number: q.number },
+  }
+}
+
+export function newInvoice(data, kind = 'invoice') {
   const { settings, templates } = data
   const template =
     templates.find((t) => t.id === settings.defaultTemplateId) || templates[0] || null
   return {
     id: uid(),
-    number: nextNumberFor(data, today()).number,
+    ...(kind === 'quotation' ? { kind } : {}),
+    number: nextNumberFor(data, today(), kind).number,
     date: today(),
-    dueDate: '',
+    dueDate: kind === 'quotation' ? addDays(today(), QUOTE_VALID_DAYS) : '',
     templateId: template?.id ?? null,
     customer: emptyCustomer(),
     items: [newItem(template)],

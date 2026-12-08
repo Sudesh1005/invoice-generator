@@ -250,6 +250,7 @@ const InvoiceDocument = forwardRef(function InvoiceDocument({ invoice, template,
             <div className="whitespace-pre-line">{v.terms}</div>
           </div>
         )}
+        {v.quoteNote && <div className="mt-4 text-center text-[11.5px] text-slate-500">{v.quoteNote}</div>}
         {v.footerNote && (
           <div className="mt-5 text-center text-[12px] font-medium" style={{ color }}>
             {v.footerNote}

@@ -27,9 +27,9 @@ export function ensureVersion(versions, template) {
   return [vid, [...versions, { ...rest, vid, templateId: template.id, savedAt: Date.now() }]]
 }
 
-/** Drop versions no invoice uses any more. */
-export const pruneVersions = (versions, invoices) => {
-  const used = new Set(invoices.map((i) => i.templateVersionId).filter(Boolean))
+/** Drop versions no invoice or quotation uses any more. */
+export const pruneVersions = (versions, ...lists) => {
+  const used = new Set(lists.flat().map((i) => i.templateVersionId).filter(Boolean))
   return versions.filter((v) => used.has(v.vid))
 }
 

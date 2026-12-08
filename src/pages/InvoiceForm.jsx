@@ -7,7 +7,19 @@ import CustomerFields from '../components/CustomerFields'
 import { customerDetails, rememberCustomer } from '../lib/customers'
 import { useStore } from '../lib/store'
 import { useSync } from '../lib/sync'
-import { afterNumberUsed, calcTotals, fyOf, fyReset, GST_RATES, newInvoice, newItem, nextNumberFor } from '../lib/invoice'
+import {
+  afterNumberUsed,
+  calcTotals,
+  fyOf,
+  fyReset,
+  GST_RATES,
+  kindOf,
+  listOf,
+  newInvoice,
+  newItem,
+  nextNumberFor,
+  switchKind,
+} from '../lib/invoice'
 import { addDays, money, r2 } from '../lib/utils'
 import { gstPlace, stateLabel } from '../lib/gst'
 import { ensureVersion, isOutdated, pruneVersions, templateFor } from '../lib/templateVersions'
@@ -15,6 +27,12 @@ import { ensureVersion, isOutdated, pruneVersions, templateFor } from '../lib/te
 const DUE_OPTIONS = [
   ['', 'No due date'],
   ['0', 'On receipt'],
+  ['7', '7 days'],
+  ['15', '15 days'],
+  ['30', '30 days'],
+]
+// A quotation's "Valid until".
+const VALID_OPTIONS = [
   ['7', '7 days'],
   ['15', '15 days'],
   ['30', '30 days'],
@@ -31,11 +49,16 @@ export default function InvoiceForm({ initial, mode, go }) {
   // Business details this invoice prints: its saved copy when editing, else the template now.
   const business = templateFor(data, inv)
   const totals = useMemo(() => calcTotals(inv), [inv])
+  // The same form makes invoices and quotations; each has its own list and number series.
+  const kind = kindOf(inv)
+  const quote = kind === 'quotation'
+  const word = quote ? 'Quotation' : 'Invoice'
+  const listKey = listOf(inv)
   // A new invoice's number is set by the app (next free number in the date's financial year),
   // so it can't be typed twice. An edited invoice keeps its number.
   const autoNumber = useMemo(
-    () => (mode === 'create' ? nextNumberFor(data, inv.date) : null),
-    [mode, data, inv.date],
+    () => (mode === 'create' ? nextNumberFor(data, inv.date, kind) : null),
+    [mode, data, inv.date, kind],
   )
   const shownNumber = autoNumber ? autoNumber.number : inv.number
 
@@ -115,8 +138,8 @@ export default function InvoiceForm({ initial, mode, go }) {
   const setDue = (days) => set({ dueDate: days === '' ? '' : addDays(inv.date, Number(days)) })
 
   const startNew = () => {
-    if (!confirm('Clear this form and start a new invoice?')) return
-    setInv(newInvoice(data))
+    if (!confirm(`Clear this form and start a new ${word.toLowerCase()}?`)) return
+    setInv(newInvoice(data, kind))
   }
 
   const generate = async () => {
@@ -135,7 +158,7 @@ export default function InvoiceForm({ initial, mode, go }) {
     // An edited invoice's number belongs to its financial year: its date must stay inside it.
     if (mode === 'edit' && fyReset(getData().settings) && initial.date && fyOf(inv.date) !== fyOf(initial.date))
       return toast(
-        `Invoice ${inv.number} is in financial year 20${fyOf(initial.date)}. Keep its date inside that year.`,
+        `${word} ${inv.number} is in financial year 20${fyOf(initial.date)}. Keep its date inside that year.`,
         'error',
       )
     const items = inv.items.filter((i) => i.name.trim())
@@ -146,6 +169,7 @@ export default function InvoiceForm({ initial, mode, go }) {
       return toast('A product row has a price but no name', 'error')
     // A GST invoice to a registered buyer must carry their address.
     if (
+      !quote &&
       inv.gst.enabled &&
       inv.customer.gstin.trim() &&
       !inv.customer.address.trim() &&
@@ -155,18 +179,22 @@ export default function InvoiceForm({ initial, mode, go }) {
     // Another phone on the same Google account may have used this number: get the latest first.
     await sync.freshen()
     const data = getData() // the latest, including what just came from Drive
-    const isNew = !data.invoices.some((x) => x.id === inv.id)
+    const isNew = !data[listKey].some((x) => x.id === inv.id)
     // New: the next free number, worked out again now that the latest data is in.
-    const fresh = isNew ? nextNumberFor(data, inv.date) : null
+    const fresh = isNew ? nextNumberFor(data, inv.date, kind) : null
     const number = fresh ? fresh.number : inv.number.trim()
     // The number shown may have been taken on another phone meanwhile: say so when saving.
     const moved =
       fresh && autoNumber && fresh.number !== autoNumber.number
         ? `${autoNumber.number} was just used on another phone, so this is ${fresh.number}`
         : ''
-    // Two invoices may never share a number.
-    if (data.invoices.some((x) => x.id !== inv.id && x.number.trim() === number))
-      return toast(`Invoice number ${number} is already used`, 'error')
+    // Two invoices (or quotations) may never share a number.
+    if (data[listKey].some((x) => x.id !== inv.id && x.number.trim() === number))
+      return toast(`${word} number ${number} is already used`, 'error')
+    // A quotation turns into one invoice only.
+    const source = isNew && inv.fromQuote ? data.quotations.find((q) => q.id === inv.fromQuote.id) : null
+    if (source?.status === 'converted')
+      return toast(`Quotation ${source.number} is already converted to ${source.invoiceNumber}`, 'error')
 
     const clean = items.map(({ _auto, ...rest }) => rest) // eslint-disable-line no-unused-vars -- older drafts may carry _auto
     // Keep the business details as they are now with this invoice, so later template edits
@@ -187,11 +215,21 @@ export default function InvoiceForm({ initial, mode, go }) {
     final.total = calcTotals(final).grandTotal
 
     done.current = true
-    const invoices = isNew ? [final, ...data.invoices] : data.invoices.map((x) => (x.id === final.id ? final : x))
-    await update('templateVersions', pruneVersions(versions, invoices))
-    await update('invoices', invoices)
-    // The next invoice gets the number after this one.
-    if (fresh) await update('settings', (s) => afterNumberUsed(s, fresh.n, fresh.fy))
+    const list = isNew ? [final, ...data[listKey]] : data[listKey].map((x) => (x.id === final.id ? final : x))
+    const others = quote ? data.invoices : data.quotations
+    await update('templateVersions', pruneVersions(versions, list, others))
+    await update(listKey, list)
+    // The next one gets the number after this one.
+    if (fresh) await update('settings', (s) => afterNumberUsed(s, fresh.n, fresh.fy, kind))
+    // Made from a quotation: that quotation is now converted, and points at this invoice.
+    if (source)
+      await update('quotations', (qs) =>
+        qs.map((q) =>
+          q.id === source.id
+            ? { ...q, status: 'converted', invoiceId: final.id, invoiceNumber: number, updatedAt: Date.now() }
+            : q,
+        ),
+      )
     // New product names are added to the Products list. Saved products keep the price set
     // in the Products tab; they only count one more use, so the most used ones list first.
     await update('products', (list) => {
@@ -216,7 +254,7 @@ export default function InvoiceForm({ initial, mode, go }) {
     })
     if (final.customer.name.trim()) await update('customers', (list) => rememberCustomer(list, final.customer))
     if (mode === 'create') await update('draft', null)
-    toast(moved || (isNew ? 'Invoice saved' : 'Invoice updated'))
+    toast(moved || `${word} ${isNew ? 'saved' : 'updated'}`)
     go(`preview/${final.id}`)
   }
 
@@ -225,8 +263,14 @@ export default function InvoiceForm({ initial, mode, go }) {
   return (
     <div className="space-y-4">
       <PageTitle
-        title={mode === 'edit' ? `Edit ${initial.number}` : 'New Invoice'}
-        subtitle={mode === 'edit' ? 'Change anything, then save again.' : 'Add products, then tap Generate.'}
+        title={mode === 'edit' ? `Edit ${initial.number}` : `New ${word}`}
+        subtitle={
+          mode === 'edit'
+            ? 'Change anything, then save again.'
+            : quote
+              ? 'A price offer for the customer. Turn it into an invoice later.'
+              : 'Add products, then tap Generate.'
+        }
         action={
           mode === 'create' && (
             <button className="btn-ghost" onClick={startNew}>
@@ -236,8 +280,28 @@ export default function InvoiceForm({ initial, mode, go }) {
         }
       />
 
+      {/* Invoice or quotation */}
+      {mode === 'create' &&
+        (inv.fromQuote ? (
+          <div className="rounded-xl bg-violet-50 p-3 text-sm text-violet-800 ring-1 ring-violet-200">
+            From quotation <span className="font-semibold">{inv.fromQuote.number}</span>. Check the details, then tap
+            Generate Invoice.
+          </div>
+        ) : (
+          <div className="flex justify-center">
+            <Segmented
+              value={kind}
+              onChange={(v) => v !== kind && setInv((p) => switchKind(p, v, data))}
+              options={[
+                ['invoice', 'Invoice'],
+                ['quotation', 'Quotation'],
+              ]}
+            />
+          </div>
+        ))}
+
       {/* Template + invoice details */}
-      <Card title="Invoice details">
+      <Card title={`${word} details`}>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Template" className="sm:col-span-2">
             <div className="flex gap-2">
@@ -266,15 +330,19 @@ export default function InvoiceForm({ initial, mode, go }) {
             </div>
           </Field>
           <Field
-            label="Invoice number"
-            hint={autoNumber ? 'Set automatically, in order. Starting number: Settings.' : 'An invoice keeps its number.'}
+            label={`${word} number`}
+            hint={
+              autoNumber
+                ? `Set automatically, in order.${quote ? '' : ' Starting number: Settings.'}`
+                : `${quote ? 'A quotation' : 'An invoice'} keeps its number.`
+            }
           >
             <div className="relative">
               <input className="input bg-slate-50 pr-10 text-slate-700" value={shownNumber} readOnly />
               <Icon name="lock" className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
             </div>
           </Field>
-          <Field label="Invoice date">
+          <Field label={`${word} date`}>
             <input
               type="date"
               className="input"
@@ -282,11 +350,11 @@ export default function InvoiceForm({ initial, mode, go }) {
               onChange={(e) => set({ date: e.target.value })}
             />
           </Field>
-          <Field label="Due date" className="sm:col-span-2">
+          <Field label={quote ? 'Valid until' : 'Due date'} className="sm:col-span-2">
             <div className="flex flex-wrap gap-2">
               <select className="input sm:w-44" value="-" onChange={(e) => e.target.value !== '-' && setDue(e.target.value)}>
                 <option value="-">Quick pick…</option>
-                {DUE_OPTIONS.map(([v, l]) => (
+                {(quote ? VALID_OPTIONS : DUE_OPTIONS).map(([v, l]) => (
                   <option key={l} value={v}>
                     {l}
                   </option>
@@ -579,7 +647,7 @@ export default function InvoiceForm({ initial, mode, go }) {
             <div className="text-lg font-bold">{money(totals.grandTotal)}</div>
           </div>
           <button type="button" onClick={generate} disabled={saving} className="btn-primary px-5 py-3 text-base">
-            <Icon name="check" /> {saving ? 'Saving…' : mode === 'edit' ? 'Save & View' : 'Generate Invoice'}
+            <Icon name="check" /> {saving ? 'Saving…' : mode === 'edit' ? 'Save & View' : `Generate ${word}`}
           </button>
         </div>
       </div>

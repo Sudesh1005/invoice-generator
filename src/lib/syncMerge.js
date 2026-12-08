@@ -4,10 +4,10 @@
 // "deleted at" time in `tombs`, so two phones can be merged record by record: the newer
 // change wins, and a delete wins over changes made before it.
 
-export const SYNC_KEYS = ['templates', 'templateVersions', 'invoices', 'products', 'customers', 'settings']
+export const SYNC_KEYS = ['templates', 'templateVersions', 'invoices', 'quotations', 'products', 'customers', 'settings']
 const LISTS = SYNC_KEYS.filter((k) => k !== 'settings')
 // Lists shown newest first: records that only the other phone has go to the top.
-const NEWEST_FIRST = new Set(['invoices', 'customers'])
+const NEWEST_FIRST = new Set(['invoices', 'quotations', 'customers'])
 
 const byName = (x) =>
   String(x?.name ?? '')
@@ -17,6 +17,7 @@ export const ID_OF = {
   templates: (x) => x?.id,
   templateVersions: (x) => x?.vid,
   invoices: (x) => x?.id,
+  quotations: (x) => x?.id,
   products: byName,
   customers: byName,
 }
@@ -221,10 +222,10 @@ export function mergeCopies(local, remote) {
     tombs[key] = kt
   }
 
-  // An invoice keeps the business details it was made with. If one phone pruned a saved copy
-  // that the other phone's invoice still uses, bring that copy back.
+  // An invoice (or quotation) keeps the business details it was made with. If one phone pruned a
+  // saved copy that the other phone's invoice still uses, bring that copy back.
   const have = new Set(data.templateVersions.map((v) => v.vid))
-  for (const inv of data.invoices) {
+  for (const inv of [...data.invoices, ...(data.quotations || [])]) {
     const vid = inv.templateVersionId
     if (!vid || have.has(vid)) continue
     const v =

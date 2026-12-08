@@ -68,9 +68,9 @@ export default function App() {
         page = <Preview key={route.id} id={route.id} go={go} />
         break
       case 'edit': {
-        const inv = data.invoices.find((i) => i.id === route.id)
-        // A cancelled invoice cannot be changed: show it instead.
-        page = inv && inv.status !== 'cancelled' ? (
+        const inv = [...data.invoices, ...data.quotations].find((i) => i.id === route.id)
+        // A cancelled invoice or a converted quotation cannot be changed: show it instead.
+        page = inv && inv.status !== 'cancelled' && inv.status !== 'converted' ? (
           <InvoiceForm key={route.id} initial={structuredClone(inv)} mode="edit" go={go} />
         ) : (
           <Preview id={route.id} go={go} />
@@ -78,7 +78,7 @@ export default function App() {
         break
       }
       case 'history':
-        page = <History go={go} />
+        page = <History key={route.id || 'invoices'} tab={route.id === 'quotations' ? 'quotations' : 'invoices'} go={go} />
         break
       case 'templates':
         page = <Templates go={go} />

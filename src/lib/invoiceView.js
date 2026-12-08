@@ -26,9 +26,12 @@ export function buildView(invoice, template, totals) {
   const bank = t.bank || {}
   const c = customerDetails(invoice.customer)
   const gst = totals.gstOn
+  // A quotation is not a bill: no payment QR, no reverse charge, "Valid Until" instead of due date.
+  const quote = invoice.kind === 'quotation'
 
-  const qr =
-    t.qrMode === 'upi' && t.upiId?.trim()
+  const qr = quote
+    ? null
+    : t.qrMode === 'upi' && t.upiId?.trim()
       ? {
           kind: 'upi',
           text: upiLink({ upiId: t.upiId, name: t.businessName, amount: totals.grandTotal, note: invoice.number }),
@@ -70,19 +73,21 @@ export function buildView(invoice, template, totals) {
 
   const homeState = stateLabel(businessState(t))
   const meta = [
-    ['Invoice No', invoice.number],
+    [quote ? 'Quotation No' : 'Invoice No', invoice.number],
     ['Date', fmtDate(invoice.date)],
   ]
-  if (invoice.dueDate) meta.push(['Due Date', fmtDate(invoice.dueDate)])
+  if (invoice.dueDate) meta.push([quote ? 'Valid Until' : 'Due Date', fmtDate(invoice.dueDate)])
+  if (!quote && invoice.fromQuote?.number) meta.push(['Quotation Ref', invoice.fromQuote.number])
   if (gst && stateLabel(invoice.placeOfSupply)) meta.push(['Place of Supply', stateLabel(invoice.placeOfSupply)])
   // Tax invoices must say whether the buyer pays the tax under reverse charge; here they never do.
-  if (gst) meta.push(['Reverse Charge', 'No'])
+  if (gst && !quote) meta.push(['Reverse Charge', 'No'])
 
   return {
     t,
     color: t.color || '#4f46e5',
     gst,
-    title: gst ? 'TAX INVOICE' : 'INVOICE',
+    title: quote ? 'QUOTATION' : gst ? 'TAX INVOICE' : 'INVOICE',
+    quoteNote: quote ? 'This is a quotation, not a tax invoice.' : '',
     // A cancelled invoice is kept (its number stays used) and is stamped CANCELLED.
     cancelled: invoice.status === 'cancelled',
     businessName: t.businessName || 'Your Business',

@@ -61,6 +61,7 @@ const tokenValid = (s) => !!(s?.token && s.expiresAt - 60_000 > Date.now())
 const counts = (d) =>
   [
     [d?.invoices?.length, 'invoice'],
+    [d?.quotations?.length, 'quotation'],
     [d?.templates?.length, 'template'],
     [d?.products?.length, 'product'],
   ]
