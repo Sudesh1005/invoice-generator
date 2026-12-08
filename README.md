@@ -14,7 +14,7 @@ A web app (PWA) for making invoices on a phone or computer and downloading them 
 - **Customers:** saved customers fill in as you type.
 - **Storage:** shows how much space the app uses, and asks the browser not to delete the data.
 - **Backup and restore:** export all data as one JSON file and restore it on any device.
-- **Google Drive backup:** each user connects their own Google account. Data is saved automatically to an "Invoice Generator" folder in their Drive (one copy per day kept for 10 days), and comes back on any phone signed in to the same account. No server: the browser talks to Google directly, with the `drive.file` permission only.
+- **Google Drive backup:** each user connects their own Google account. Data is saved automatically to an "Invoice Generator" folder in their Drive: one compressed main file, plus small files in a "changes" folder holding only what changed in each save (folded into the main file once a day), and one copy per day kept for 10 days, and comes back on any phone signed in to the same account. No server: the browser talks to Google directly, with the `drive.file` permission only.
 
 All data stays in the browser on your device (IndexedDB). There is no server and no login. Currency is INR (₹) only.
 

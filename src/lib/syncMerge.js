@@ -37,59 +37,136 @@ function entries(key, value) {
 
 /**
  * Records what a local change did: changed and new records get time `now`, removed ones get a
- * delete time. Returns the new { stamps, tombs } for this key (or null if nothing changed).
+ * delete time. Returns the new { stamps, tombs } for this key and `changed`, the ids touched
+ * (or null if nothing changed).
  */
 export function stampChange(key, prev, next, meta, now = Date.now()) {
   const before = entries(key, prev)
   const after = entries(key, next)
   const stamps = { ...(meta.stamps[key] || {}) }
   const tombs = { ...(meta.tombs[key] || {}) }
-  let changed = false
+  const changed = {}
   for (const [id, item] of after) {
     if (!before.has(id) || !same(before.get(id), item)) {
       stamps[id] = now
       delete tombs[id]
-      changed = true
+      changed[id] = now
     }
   }
   for (const id of before.keys())
     if (!after.has(id)) {
       tombs[id] = now
       delete stamps[id]
-      changed = true
+      changed[id] = now
     }
-  return changed ? { stamps, tombs } : null
+  return Object.keys(changed).length ? { stamps, tombs, changed } : null
 }
 
-/** Marks every record as changed now and every missing one as deleted: used when data is replaced. */
+/**
+ * Marks every record as changed now and every missing one as deleted: used when data is replaced.
+ * Returns { stamps, tombs, changed } for all keys.
+ */
 export function stampAll(prevData, nextData, meta, now = Date.now()) {
-  const out = { stamps: { ...meta.stamps }, tombs: { ...meta.tombs } }
+  const out = { stamps: { ...meta.stamps }, tombs: { ...meta.tombs }, changed: {} }
   for (const key of SYNC_KEYS) {
     const before = entries(key, prevData?.[key])
     const after = entries(key, nextData?.[key])
     const stamps = {}
     const tombs = { ...(meta.tombs[key] || {}) }
+    const changed = {}
     for (const id of after.keys()) {
       stamps[id] = now
       delete tombs[id]
+      changed[id] = now
     }
-    if (key !== 'settings') for (const id of before.keys()) if (!after.has(id)) tombs[id] = now
+    if (key !== 'settings')
+      for (const id of before.keys())
+        if (!after.has(id)) {
+          tombs[id] = now
+          changed[id] = now
+        }
     out.stamps[key] = stamps
     out.tombs[key] = tombs
+    out.changed[key] = changed
   }
   return out
 }
 
+// ---- Sending only what changed ----
+// "pending" is { key: { id: time } }: the records this phone changed that Drive doesn't have yet.
+
+export const countPending = (pending) =>
+  Object.values(pending || {}).reduce((n, ids) => n + Object.keys(ids || {}).length, 0)
+
+/** Adds ids to a pending list (keeps the newest time per id). */
+export function addPending(pending, more) {
+  const out = { ...(pending || {}) }
+  for (const [key, ids] of Object.entries(more || {})) {
+    if (!ids || !Object.keys(ids).length) continue
+    out[key] = { ...(out[key] || {}) }
+    for (const [id, t] of Object.entries(ids)) out[key][id] = Math.max(out[key][id] || 0, t)
+  }
+  return out
+}
+
+/** Removes what was sent, unless it changed again while it was being sent. */
+export function removePending(pending, sent) {
+  const out = {}
+  for (const [key, ids] of Object.entries(pending || {})) {
+    const left = Object.fromEntries(Object.entries(ids).filter(([id, t]) => sent?.[key]?.[id] !== t))
+    if (Object.keys(left).length) out[key] = left
+  }
+  return out
+}
+
+/** The pending records, as a small copy: { data, stamps, tombs } with only those records. */
+export function buildDelta(state, pending) {
+  const data = {}
+  const stamps = {}
+  const tombs = {}
+  for (const [key, ids] of Object.entries(pending || {})) {
+    if (!SYNC_KEYS.includes(key)) continue
+    const all = entries(key, state.data?.[key])
+    const list = []
+    const settings = {}
+    stamps[key] = {}
+    tombs[key] = {}
+    for (const id of Object.keys(ids)) {
+      if (all.has(id)) {
+        if (key === 'settings') settings[id] = all.get(id)
+        else list.push(all.get(id))
+        stamps[key][id] = state.stamps?.[key]?.[id] || 0
+      } else if (state.tombs?.[key]?.[id]) tombs[key][id] = state.tombs[key][id]
+    }
+    data[key] = key === 'settings' ? settings : list
+  }
+  return { data, stamps, tombs }
+}
+
+/** Folds several copies (the main file, then the change files) into one. */
+export const combine = (copies) =>
+  copies.reduce((acc, c) => (acc ? mergeCopies(acc, c).merged : c), null) || {
+    data: {},
+    stamps: {},
+    tombs: {},
+  }
+
 /**
  * Merges two copies: { data, stamps, tombs } each. Returns the merged copy and whether it
  * differs from the local one (save it here) or from the remote one (upload it).
+ * `remoteMissing` lists the records the remote copy lacks or has older: { key: { id: time } }.
  */
 export function mergeCopies(local, remote) {
   const data = {}
   const stamps = {}
   const tombs = {}
+  const remoteMissing = {}
   let localChanged = false
   let remoteChanged = false
+  const missing = (key, id, t) => {
+    remoteChanged = true
+    ;(remoteMissing[key] ||= {})[id] = t
+  }
 
   for (const key of SYNC_KEYS) {
     const L = entries(key, local.data?.[key])
@@ -119,18 +196,16 @@ export function mergeCopies(local, remote) {
       if (deleted) {
         if (tomb) kt[id] = tomb
         if (inL) localChanged = true
-        if (inR) remoteChanged = true
         if (tomb && (lt[id] || 0) !== tomb) localChanged = true
-        if (tomb && (rt[id] || 0) !== tomb) remoteChanged = true
+        if (inR || (tomb && (rt[id] || 0) !== tomb)) missing(key, id, tomb)
         continue
       }
       const item = side === 'R' ? R.get(id) : L.get(id)
       kept.set(id, item)
       ks[id] = stamp
       if (!inL || (side === 'R' && (lStamp !== rStamp || !same(L.get(id), item)))) localChanged = true
-      if (!inR || (side === 'L' && (lStamp !== rStamp || !same(R.get(id), item)))) remoteChanged = true
+      if (!inR || (side === 'L' && (lStamp !== rStamp || !same(R.get(id), item))) || rt[id]) missing(key, id, stamp)
       if (lt[id]) localChanged = true
-      if (rt[id]) remoteChanged = true
     }
 
     if (key === 'settings') {
@@ -165,10 +240,10 @@ export function mergeCopies(local, remote) {
     )
     delete tombs.templateVersions[vid]
     localChanged = true
-    remoteChanged = true
+    missing('templateVersions', vid, stamps.templateVersions[vid])
   }
 
-  return { merged: { data, stamps, tombs }, localChanged, remoteChanged }
+  return { merged: { data, stamps, tombs }, localChanged, remoteChanged, remoteMissing }
 }
 
 export const LIST_KEYS = LISTS

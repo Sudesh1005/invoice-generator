@@ -1,7 +1,17 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { get, set } from 'idb-keyval'
 import { migrateInvoices } from './templateVersions'
-import { emptyMeta, mergeCopies, stampAll, stampChange, SYNC_KEYS } from './syncMerge'
+import {
+  addPending,
+  buildDelta,
+  countPending,
+  emptyMeta,
+  mergeCopies,
+  removePending,
+  stampAll,
+  stampChange,
+  SYNC_KEYS,
+} from './syncMerge'
 
 // Everything is kept in the browser's IndexedDB, one key per collection.
 export const STORE_KEYS = ['templates', 'templateVersions', 'invoices', 'products', 'customers', 'settings', 'draft']
@@ -66,15 +76,14 @@ export function StoreProvider({ children }) {
   const [data, setData] = useState(null)
   const [toastMsg, setToastMsg] = useState(null)
   const ref = useRef(null)
+  // stamps / tombs: change and delete times of every record.
+  // pending: records changed on this phone that are not in Drive yet ({ key: { id: time } }).
   const meta = useRef(emptyMeta())
-  // Counts local changes, so a sync that ran while the user typed doesn't mark them as saved.
-  const changes = useRef(0)
   const listeners = useRef(new Set())
 
   const saveMeta = () => set(META_KEY, meta.current)
-  const changed = () => {
-    changes.current++
-    meta.current = { ...meta.current, dirty: true }
+  const changed = (more) => {
+    meta.current = { ...meta.current, pending: addPending(meta.current.pending, more) }
     saveMeta()
     for (const fn of listeners.current) fn()
   }
@@ -109,7 +118,7 @@ export function StoreProvider({ children }) {
           stamps: { ...meta.current.stamps, [key]: st.stamps },
           tombs: { ...meta.current.tombs, [key]: st.tombs },
         }
-        changed()
+        changed({ [key]: st.changed })
       }
     }
     return writeKey(key, next)
@@ -118,13 +127,13 @@ export function StoreProvider({ children }) {
   /** Replaces everything (restore, delete all). Counts as a change to every record. */
   const replaceAll = useCallback(async (src) => {
     const { data: d } = normalize(src)
-    const st = stampAll(ref.current, d, meta.current)
+    const { changed: all, ...st } = stampAll(ref.current, d, meta.current)
     meta.current = { ...meta.current, ...st }
     for (const k of STORE_KEYS) await writeKey(k, d[k])
     ref.current = d
     setData(d)
-    changed()
-  }, [])
+    changed(all)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- For the Google Drive sync ----
 
@@ -138,15 +147,19 @@ export function StoreProvider({ children }) {
     [],
   )
 
-  /** Merges a copy from Drive into this device. Returns { merged, remoteChanged, localChanged }. */
+  /**
+   * Merges a copy from Drive into this device. Returns { merged, localChanged, remoteMissing }.
+   * whole: the copy is all of Drive, so records it lacks are queued to be sent.
+   */
   const mergeRemote = useCallback(
-    async (remote) => {
+    async (remote, { whole = false } = {}) => {
       const result = mergeCopies(syncState(), remote)
       const { merged, localChanged } = result
       meta.current = {
         ...meta.current,
         stamps: merged.stamps,
         tombs: merged.tombs,
+        pending: whole ? addPending(meta.current.pending, result.remoteMissing) : meta.current.pending,
       }
       if (localChanged) {
         const { data: d } = normalize({ ...ref.current, ...merged.data })
@@ -174,15 +187,21 @@ export function StoreProvider({ children }) {
     state: syncState,
     merge: mergeRemote,
     reset: resetLocal,
-    isDirty: () => !!meta.current.dirty,
-    changeCount: () => changes.current,
-    /** Marks the data as saved to Drive, unless it changed again since `count`. */
-    markClean: (count) => {
-      if (count !== changes.current) return
-      meta.current = { ...meta.current, dirty: false }
+    /** Number of records waiting to go to Drive. */
+    pendingCount: () => countPending(meta.current.pending),
+    /** Saved by the first version of Drive sync, which kept no list of what changed. */
+    legacyDirty: () => !!meta.current.dirty,
+    /** The waiting records as a small copy, plus what was taken (to pass to `sent`). */
+    delta: () => {
+      const taken = meta.current.pending || {}
+      return { delta: buildDelta(syncState(), taken), taken }
+    },
+    /** These records are in Drive now. all: the whole data was saved. */
+    sent: (taken, { all = false } = {}) => {
+      meta.current = { ...meta.current, pending: removePending(meta.current.pending, taken) }
+      if (all) delete meta.current.dirty
       saveMeta()
     },
-    markDirty: () => changed(),
     onChange: (fn) => {
       listeners.current.add(fn)
       return () => listeners.current.delete(fn)

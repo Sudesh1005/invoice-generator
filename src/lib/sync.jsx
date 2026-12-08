@@ -1,29 +1,54 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { useStore } from './store'
 import { today } from './utils'
+import { combine } from './syncMerge'
 import {
   AuthError,
+  changesFolder,
+  deleteFiles,
   download,
   fileInfo,
   getAccount,
+  isOldFormat,
+  listChanges,
   listCopies,
   locate,
   OfflineError,
   preloadGis,
+  putChange,
+  putMain,
   saveCopy,
   signIn,
   signOut,
-  upload,
 } from './drive'
 
 // Keeps this device's data and the copy in the user's Google Drive the same.
 // The device copy is the main one: the app works offline, and changes go to Drive a few
 // seconds later. Opening the app (or coming back to it) brings in changes from other phones.
+//
+// In Drive: invoice-data.json.gz holds everything; each save adds only a small file with the
+// records that changed to the changes folder. Once a day (or after many saves) a phone folds
+// the change files into the main file and deletes them.
 
 const SESSION_KEY = 'drive-session'
 const SKIPPED_KEY = 'drive-skipped'
 const LAST_EMAIL_KEY = 'drive-last-email'
 const SAVE_DELAY = 2500
+const APP = 'invoice-generator'
+const COMPACT_AFTER = 30 // change files
+const FULL_OVER = 200_000 // a change bigger than this (bytes) saves the whole data instead
+
+const deviceId = () => {
+  let id = localStorage.getItem('drive-device')
+  if (!id) localStorage.setItem('drive-device', (id = Math.random().toString(36).slice(2, 8)))
+  return id
+}
+const localDay = (iso) => {
+  const d = new Date(iso)
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset())
+  return d.toISOString().slice(0, 10)
+}
+const asCopy = (f) => (f?.app === APP && f.data ? { data: f.data, stamps: f.stamps || {}, tombs: f.tombs || {} } : null)
 
 const readJson = (k) => {
   try {
@@ -86,69 +111,122 @@ export function SyncProvider({ children }) {
         return null
       }
       setStatus('syncing')
-      const count = store().changeCount()
       const { token } = s
       try {
+        // 1. Find the main file and the change files.
         let folderId = s.folderId
-        let info = null
+        let main = null
         if (s.fileId) {
-          info = await fileInfo(token, s.fileId).catch((e) => {
+          main = await fileInfo(token, s.fileId).catch((e) => {
             if (e.status === 404) return null
             throw e
           })
-          if (info?.trashed) info = null
+          if (main?.trashed) main = null
         }
-        if (!info || !folderId) {
+        if (!main || !folderId) {
           const loc = await locate(token)
           folderId = loc.folderId
-          info = loc.file
+          main = loc.file
+        }
+        const changes = await listChanges(token)
+        let seen = new Set(s.seenChanges || [])
+        let pulled = null
+
+        // 2. Bring in what other phones saved.
+        if (!main || main.version !== s.seenVersion) {
+          // The main file was rewritten (or this phone is new here): read it with every change
+          // file, so this phone also learns which of its own records Drive is missing.
+          const copies = []
+          for (const f of [...(main ? [main] : []), ...changes]) {
+            const c = asCopy(await download(token, f.id))
+            if (c) copies.push(c)
+          }
+          if (copies.length) {
+            const whole = combine(copies)
+            pulled = { ...(await store().merge(whole, { whole: true })), remote: whole }
+          }
+          seen = new Set(changes.map((c) => c.id))
+        } else {
+          for (const f of changes) {
+            if (seen.has(f.id)) continue
+            const c = asCopy(await download(token, f.id))
+            if (c) await store().merge(c)
+            seen.add(f.id)
+          }
         }
 
-        let pulled = null
-        let mustUpload = !info || store().isDirty()
-        if (info && info.version !== s.seenVersion) {
-          const remote = await download(token, info.id)
-          if (remote?.app === 'invoice-generator' && remote.data) {
-            const r = await store().merge({
-              data: remote.data,
-              stamps: remote.stamps || {},
-              tombs: remote.tombs || {},
+        // 3. Send this phone's changes: a small change file, or (once a day, or when there are
+        // many change files) the whole data as the main file, folding the change files into it.
+        let full =
+          !main ||
+          isOldFormat(main) ||
+          store().legacyDirty() ||
+          changes.length >= COMPACT_AFTER ||
+          (changes.length > 0 && localDay(main.modifiedTime) !== today())
+        let changesId = s.changesId
+        if (!full && store().pendingCount()) {
+          const { delta, taken } = store().delta()
+          const content = {
+            app: APP,
+            version: 2,
+            kind: 'change',
+            device: deviceId(),
+            createdAt: new Date().toISOString(),
+            ...delta,
+          }
+          if (JSON.stringify(content).length > FULL_OVER) full = true
+          else {
+            const put = async () => {
+              changesId ||= await changesFolder(token, folderId)
+              return putChange(token, { parent: changesId, device: content.device, content })
+            }
+            const f = await put().catch(async (e) => {
+              if (e.status !== 404) throw e
+              changesId = null // the changes folder was deleted
+              return put()
             })
-            pulled = { ...r, remote }
-            if (r.remoteChanged) mustUpload = true
-          } else mustUpload = true
+            seen.add(f.id)
+            store().sent(taken)
+          }
         }
 
         let copyDay = s.copyDay
-        if (mustUpload) {
-          // Once a day, keep the previous copy as "Backup <day>.json" before replacing it.
-          if (info && copyDay !== today()) {
-            await saveCopy(token, { id: info.id, folderId, day: today() })
+        if (full) {
+          // Before replacing the main file, once a day keep it as "Backup <day>".
+          if (main && copyDay !== today()) {
+            await saveCopy(token, { id: main.id, name: main.name, folderId, day: today() })
             copyDay = today()
           }
-          info = await upload(token, {
-            id: info?.id,
+          const { taken } = store().delta()
+          main = await putMain(token, {
+            id: main?.id,
             folderId,
-            content: {
-              app: 'invoice-generator',
-              version: 1,
-              savedAt: new Date().toISOString(),
-              ...store().state(),
-            },
+            content: { app: APP, version: 2, savedAt: new Date().toISOString(), ...store().state() },
           })
+          store().sent(taken, { all: true })
+          // Every change file listed above is in this phone's data, so now in the main file too.
+          // Change files saved by other phones after the list was made are left alone.
+          await deleteFiles(
+            token,
+            changes.map((c) => c.id),
+          )
+          seen = new Set()
         }
-        store().markClean(count)
+
         const now = Date.now()
         patchSession({
           folderId,
-          fileId: info.id,
-          seenVersion: info.version,
+          changesId,
+          fileId: main.id,
+          seenVersion: main.version,
+          seenChanges: [...seen],
           copyDay,
+          driveSize: Number(main.size) || 0,
           lastSync: now,
         })
         setLastSync(now)
         setError('')
-        setStatus('saved')
+        setStatus(store().pendingCount() ? 'idle' : 'saved')
         return pulled
       } catch (e) {
         if (e instanceof AuthError) {
@@ -257,7 +335,9 @@ export function SyncProvider({ children }) {
           : {
               folderId: null,
               fileId: null,
+              changesId: null,
               seenVersion: null,
+              seenChanges: [],
               copyDay: null,
               lastSync: null,
             }),
@@ -265,7 +345,6 @@ export function SyncProvider({ children }) {
       localStorage.setItem(LAST_EMAIL_KEY, account.email)
       localStorage.removeItem(SKIPPED_KEY)
       setSkipped(false)
-      if (!same) store().markDirty()
 
       const pulled = await runSync()
       if (isReconnect && same) toast('Reconnected to Google Drive')
@@ -330,6 +409,7 @@ export function SyncProvider({ children }) {
     status: session ? status : 'off',
     error,
     lastSync,
+    driveSize: session?.driveSize || 0,
     busy,
     connect: () => connect(),
     reconnect: () => connect({ again: true }),

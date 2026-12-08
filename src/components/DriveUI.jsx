@@ -4,7 +4,7 @@ import { Card } from './ui'
 import { useSync } from '../lib/sync'
 import { useStore } from '../lib/store'
 import { FOLDER_NAME, KEEP_COPIES } from '../lib/drive'
-import { fmtDate } from '../lib/utils'
+import { fmtDate, formatBytes } from '../lib/utils'
 
 export function GoogleLogo({ className = 'h-5 w-5' }) {
   return (
@@ -237,6 +237,11 @@ export function DriveCard({ go }) {
       </div>
 
       <div className={`mt-3 rounded-lg p-3 text-sm ring-1 ${tone}`}>{line}</div>
+      {sync.driveSize > 0 && (
+        <p className="mt-2 text-xs text-slate-500">
+          Data in Drive: {formatBytes(sync.driveSize)} (compressed). Each save sends only what changed.
+        </p>
+      )}
 
       <div className="mt-3 grid grid-cols-2 gap-2">
         {s === 'reconnect' ? (

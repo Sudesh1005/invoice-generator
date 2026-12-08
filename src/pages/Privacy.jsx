@@ -8,7 +8,7 @@ const SECTIONS = [
   ],
   [
     'Google Drive',
-    `If you connect Google Drive, the app saves a copy of this data in a folder called “${FOLDER_NAME}” in your own Google Drive, plus one copy per day for the last 10 days. The app asks only for the “drive.file” permission: it can see and change only the files it created itself. It cannot see any other file in your Drive.`,
+    `If you connect Google Drive, the app saves a copy of this data in a folder called “${FOLDER_NAME}” in your own Google Drive (compressed), small files with recent changes in its “changes” folder, and one copy per day for the last 10 days. The app asks only for the “drive.file” permission: it can see and change only the files it created itself. It cannot see any other file in your Drive.`,
   ],
   [
     'Who can see your data',

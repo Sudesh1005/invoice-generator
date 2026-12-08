@@ -8,8 +8,8 @@ const SCOPE = 'https://www.googleapis.com/auth/drive.file'
 const API = 'https://www.googleapis.com/drive/v3'
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3'
 export const FOLDER_NAME = 'Invoice Generator'
-const MAIN_NAME = 'invoice-data.json'
 export const KEEP_COPIES = 10
+const FORMAT = '2'
 
 /** Google said the sign-in is no longer valid: the user must tap Reconnect. */
 export class AuthError extends Error {}
@@ -124,26 +124,34 @@ export const getAccount = async (token) => {
 const FIELDS = 'id,name,version,modifiedTime,size,trashed,appProperties'
 const q = (s) => encodeURIComponent(s)
 
-async function findByKind(token, kind, extra = '') {
-  const query = `appProperties has { key='kind' and value='${kind}' } and trashed=false${extra}`
-  const r = await json(
-    call(
-      token,
-      `${API}/files?q=${q(query)}&orderBy=modifiedTime desc&pageSize=100&fields=files(${FIELDS})&spaces=drive`,
-    ),
-  )
-  return r.files || []
+async function findByKind(token, kind, { order = 'modifiedTime desc' } = {}) {
+  const query = `appProperties has { key='kind' and value='${kind}' } and trashed=false`
+  const files = []
+  let page = ''
+  do {
+    const r = await json(
+      call(
+        token,
+        `${API}/files?q=${q(query)}&orderBy=${q(order)}&pageSize=1000&spaces=drive` +
+          `&fields=nextPageToken,files(${FIELDS})${page ? '&pageToken=' + q(page) : ''}`,
+      ),
+    )
+    files.push(...(r.files || []))
+    page = r.nextPageToken
+  } while (page)
+  return files
 }
 
-async function createFolder(token) {
+async function createFolder(token, { name, kind, parent }) {
   return json(
     call(token, `${API}/files?fields=id`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        name: FOLDER_NAME,
+        name,
         mimeType: 'application/vnd.google-apps.folder',
-        appProperties: { kind: 'folder' },
+        ...(parent ? { parents: [parent] } : {}),
+        appProperties: { kind },
       }),
     }),
   )
@@ -152,63 +160,113 @@ async function createFolder(token) {
 /** Finds (or makes) the app folder and its data file. Returns { folderId, file|null }. */
 export async function locate(token) {
   const folders = await findByKind(token, 'folder')
-  const folderId = folders[0]?.id || (await createFolder(token)).id
+  const folderId = folders[0]?.id || (await createFolder(token, { name: FOLDER_NAME, kind: 'folder' })).id
   const files = await findByKind(token, 'main')
   return { folderId, file: files[0] || null }
 }
 
+/** Finds (or makes) the "changes" folder inside the app folder. */
+export async function changesFolder(token, folderId) {
+  const found = await findByKind(token, 'changes-folder')
+  return found[0]?.id || (await createFolder(token, { name: 'changes', kind: 'changes-folder', parent: folderId })).id
+}
+
 export const fileInfo = (token, id) => json(call(token, `${API}/files/${id}?fields=${FIELDS}`))
 
-export const download = (token, id) => json(call(token, `${API}/files/${id}?alt=media`))
+// ---- Reading and writing data files ----
+// Files are saved gzip-compressed (about 6 times smaller). Files saved earlier as plain JSON
+// are still read.
 
-/** Saves the data file: creates it in the folder if `id` is empty. Returns its info. */
-export async function upload(token, { id, folderId, content }) {
-  const body = JSON.stringify(content)
-  if (id)
-    return json(
-      call(token, `${UPLOAD}/files/${id}?uploadType=media&fields=${FIELDS}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body,
-      }),
-    )
+const canZip = typeof CompressionStream !== 'undefined' && typeof DecompressionStream !== 'undefined'
+const through = (data, stream) => new Response(new Blob([data]).stream().pipeThrough(stream))
+
+async function pack(content) {
+  const text = JSON.stringify(content)
+  if (!canZip) return { body: text, type: 'application/json', ext: '.json' }
+  return { body: await through(text, new CompressionStream('gzip')).blob(), type: 'application/gzip', ext: '.json.gz' }
+}
+
+/** Reads a data file, a change file or a daily copy, compressed or not. */
+export async function download(token, id) {
+  const res = await call(token, `${API}/files/${id}?alt=media`)
+  const bytes = new Uint8Array(await res.arrayBuffer())
+  const zipped = bytes[0] === 0x1f && bytes[1] === 0x8b
+  const text = zipped ? await through(bytes, new DecompressionStream('gzip')).text() : new TextDecoder().decode(bytes)
+  return JSON.parse(text)
+}
+
+/**
+ * Uploads a file. With `id` it replaces that file's content (and name); without, it creates
+ * one in `parent`. `name` has no extension: .json.gz is added. Returns the file's info.
+ */
+export async function putFile(token, { id, parent, name, props, content }) {
+  const file = await pack(content)
+  const meta = { name: name + file.ext, mimeType: file.type, ...(props ? { appProperties: props } : {}) }
+  if (!id) meta.parents = [parent]
   const boundary = 'invoice' + Math.random().toString(36).slice(2)
-  const meta = {
-    name: MAIN_NAME,
-    parents: [folderId],
-    mimeType: 'application/json',
-    appProperties: { kind: 'main' },
-  }
-  const multipart =
-    `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n` +
-    `--${boundary}\r\nContent-Type: application/json\r\n\r\n${body}\r\n--${boundary}--`
+  const body = new Blob([
+    `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n`,
+    `--${boundary}\r\nContent-Type: ${file.type}\r\n\r\n`,
+    file.body,
+    `\r\n--${boundary}--`,
+  ])
   return json(
-    call(token, `${UPLOAD}/files?uploadType=multipart&fields=${FIELDS}`, {
-      method: 'POST',
+    call(token, `${UPLOAD}/files${id ? '/' + id : ''}?uploadType=multipart&fields=${FIELDS}`, {
+      method: id ? 'PATCH' : 'POST',
       headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
-      body: multipart,
+      body,
     }),
   )
+}
+
+/** Saves the whole data as the main file. */
+export const putMain = (token, { id, folderId, content }) =>
+  putFile(token, { id, parent: folderId, name: 'invoice-data', props: { kind: 'main', format: FORMAT }, content })
+
+/** Main files saved before change files existed must be rewritten once in the new format. */
+export const isOldFormat = (info) => info?.appProperties?.format !== FORMAT
+
+// ---- Change files: small files holding only what changed ----
+
+/** Change files, oldest first. */
+export const listChanges = (token) => findByKind(token, 'change', { order: 'createdTime' })
+
+export function putChange(token, { parent, device, content }) {
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+  return putFile(token, { parent, name: `${stamp} ${device}`, props: { kind: 'change', device }, content })
+}
+
+export async function deleteFiles(token, ids) {
+  for (let i = 0; i < ids.length; i += 5)
+    await Promise.all(
+      ids.slice(i, i + 5).map((id) =>
+        call(token, `${API}/files/${id}`, { method: 'DELETE' }).catch((e) => {
+          if (e.status !== 404) throw e
+        }),
+      ),
+    )
 }
 
 // ---- Daily copies, to go back to an older day ----
 
 export const listCopies = (token) => findByKind(token, 'copy')
 
-/** Copies the data file as "Backup <day>.json" and keeps only the newest KEEP_COPIES. */
-export async function saveCopy(token, { id, folderId, day }) {
+/** Copies the main file as "Backup <day>.json(.gz)" and keeps only the newest KEEP_COPIES. */
+export async function saveCopy(token, { id, name = '', folderId, day }) {
   // Another phone may have made today's copy already.
   if ((await listCopies(token)).some((c) => c.appProperties?.day === day)) return
   await call(token, `${API}/files/${id}/copy?fields=id`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      name: `Backup ${day}.json`,
+      name: `Backup ${day}.json${name.endsWith('.gz') ? '.gz' : ''}`,
       parents: [folderId],
       appProperties: { kind: 'copy', day },
     }),
   })
   const copies = await listCopies(token)
-  for (const old of copies.slice(KEEP_COPIES))
-    await call(token, `${API}/files/${old.id}`, { method: 'DELETE' }).catch(() => {})
+  await deleteFiles(
+    token,
+    copies.slice(KEEP_COPIES).map((c) => c.id),
+  ).catch(() => {})
 }
