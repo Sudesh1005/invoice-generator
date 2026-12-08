@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Card, Field, PageTitle, Segmented, Switch } from '../components/ui'
 import Icon from '../components/Icon'
+import ProductPicker from '../components/ProductPicker'
 import { useStore } from '../lib/store'
 import { calcTotals, GST_RATES, newInvoice, newItem } from '../lib/invoice'
 import { addDays, money, r2 } from '../lib/utils'
@@ -63,18 +64,13 @@ export default function InvoiceForm({ initial, mode, go }) {
     })
 
   // Picking a saved product fills its price, HSN and GST rate.
-  const onItemName = (item, name) => {
-    const prod = data.products.find((p) => p.name.toLowerCase() === name.trim().toLowerCase())
-    if (prod && (!item.price || item._auto)) {
-      setItem(item.id, {
-        name,
-        price: String(prod.price),
-        hsn: prod.hsn || item.hsn,
-        gstRate: String(prod.gstRate ?? item.gstRate),
-        _auto: true,
-      })
-    } else setItem(item.id, { name })
-  }
+  const pickProduct = (item, prod) =>
+    setItem(item.id, {
+      name: prod.name,
+      price: String(prod.price ?? ''),
+      hsn: prod.hsn || '',
+      gstRate: String(prod.gstRate ?? item.gstRate),
+    })
 
   const onCustomerName = (name) => {
     const cust = data.customers.find((c) => c.name.toLowerCase() === name.trim().toLowerCase())
@@ -104,7 +100,7 @@ export default function InvoiceForm({ initial, mode, go }) {
     const clash = data.invoices.some((x) => x.id !== inv.id && x.number.trim() === inv.number.trim())
     if (clash && !confirm(`Invoice number ${inv.number} is already used. Save anyway?`)) return
 
-    const clean = items.map(({ _auto, ...rest }) => rest) // eslint-disable-line no-unused-vars
+    const clean = items.map(({ _auto, ...rest }) => rest) // eslint-disable-line no-unused-vars -- older drafts may carry _auto
     const final = {
       ...inv,
       number: inv.number.trim(),
@@ -119,15 +115,26 @@ export default function InvoiceForm({ initial, mode, go }) {
       isNew ? [final, ...list] : list.map((x) => (x.id === final.id ? final : x)),
     )
     if (isNew) await update('settings', (s) => ({ ...s, nextNumber: (Number(s.nextNumber) || 0) + 1 }))
+    // New product names are added to the Products list. Saved products keep the price set
+    // in the Products tab; they only count one more use, so the most used ones list first.
     await update('products', (list) => {
       const m = new Map(list.map((p) => [p.name.toLowerCase(), p]))
-      for (const i of clean)
-        m.set(i.name.trim().toLowerCase(), {
-          name: i.name.trim(),
-          price: Number(i.price) || 0,
-          hsn: i.hsn || '',
-          gstRate: Number(i.gstRate) || 0,
-        })
+      for (const i of clean) {
+        const key = i.name.trim().toLowerCase()
+        const old = m.get(key)
+        m.set(
+          key,
+          old
+            ? { ...old, uses: (old.uses || 0) + 1 }
+            : {
+                name: i.name.trim(),
+                price: Number(i.price) || 0,
+                hsn: i.hsn || '',
+                gstRate: Number(i.gstRate) || 0,
+                uses: 1,
+              },
+        )
+      }
       return [...m.values()]
     })
     const cust = final.customer
@@ -294,14 +301,10 @@ export default function InvoiceForm({ initial, mode, go }) {
       </Card>
 
       {/* Products */}
-      <Card title="Products" subtitle="Saved products show up as you type.">
-        <datalist id="product-list">
-          {data.products.map((p) => (
-            <option key={p.name} value={p.name}>
-              {money(p.price)}
-            </option>
-          ))}
-        </datalist>
+      <Card
+        title="Products"
+        subtitle={data.products.length ? 'Tap a product box to pick from your saved list, or type any name.' : 'Type product names, or save them in the Products tab to pick from a list.'}
+      >
         <datalist id="gst-rates">
           {GST_RATES.map((r) => (
             <option key={r} value={r} />
@@ -316,13 +319,20 @@ export default function InvoiceForm({ initial, mode, go }) {
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-xs font-bold text-indigo-700">
                     {idx + 1}
                   </span>
-                  <input
-                    className="input"
-                    list="product-list"
-                    placeholder="Product / service name"
+                  <ProductPicker
                     value={item.name}
-                    onChange={(e) => onItemName(item, e.target.value)}
-                    aria-label={`Product ${idx + 1} name`}
+                    products={data.products}
+                    onChange={(name) => {
+                      // Typing a saved name in full fills it in too, if the price is still empty.
+                      const exact = data.products.find(
+                        (p) => p.name.toLowerCase() === name.trim().toLowerCase(),
+                      )
+                      if (exact && !item.price) pickProduct(item, { ...exact, name })
+                      else setItem(item.id, { name })
+                    }}
+                    onPick={(p) => pickProduct(item, p)}
+                    onManage={() => go('products')}
+                    label={`Product ${idx + 1} name`}
                   />
                   <button
                     type="button"
@@ -354,7 +364,7 @@ export default function InvoiceForm({ initial, mode, go }) {
                       step="any"
                       placeholder="0.00"
                       value={item.price}
-                      onChange={(e) => setItem(item.id, { price: e.target.value, _auto: false })}
+                      onChange={(e) => setItem(item.id, { price: e.target.value })}
                     />
                   </Field>
                   {gstOn && (

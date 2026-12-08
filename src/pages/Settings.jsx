@@ -114,13 +114,7 @@ export default function Settings() {
         </p>
       </Card>
 
-      <Card title="Saved lists">
-        <SavedList
-          title="Products"
-          items={data.products.map((p) => p.name)}
-          onRemove={(name) => update('products', (l) => l.filter((p) => p.name !== name))}
-        />
-        <div className="my-4 border-t border-slate-100" />
+      <Card title="Saved customers" subtitle="Products are managed in the Products tab.">
         <SavedList
           title="Customers"
           items={data.customers.map((c) => c.name)}

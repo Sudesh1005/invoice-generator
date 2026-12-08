@@ -8,6 +8,7 @@ import History from './pages/History'
 import Templates from './pages/Templates'
 import TemplateEditor from './pages/TemplateEditor'
 import Settings from './pages/Settings'
+import Products from './pages/Products'
 
 // Hash routes (#/create, #/preview/<id> …) so the phone's back button works.
 const parseRoute = () => {
@@ -17,6 +18,7 @@ const parseRoute = () => {
 
 const NAV = [
   ['create', 'New Invoice', 'file'],
+  ['products', 'Products', 'box'],
   ['history', 'History', 'list'],
   ['templates', 'Templates', 'layout'],
   ['settings', 'Settings', 'sliders'],
@@ -49,7 +51,7 @@ export default function App() {
   const noTemplate = data.templates.length === 0
 
   let page
-  if (noTemplate && route.name !== 'template' && route.name !== 'settings') {
+  if (noTemplate && !['template', 'settings', 'products'].includes(route.name)) {
     page = <Welcome go={go} />
   } else {
     switch (route.name) {
@@ -73,6 +75,9 @@ export default function App() {
         break
       case 'template':
         page = <TemplateEditor key={route.id} id={route.id} go={go} />
+        break
+      case 'products':
+        page = <Products />
         break
       case 'settings':
         page = <Settings />
@@ -122,7 +127,7 @@ export default function App() {
       </main>
 
       <nav
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-slate-200 bg-white md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white md:hidden"
         style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
       >
         {NAV.map(([key, label, icon]) => (
