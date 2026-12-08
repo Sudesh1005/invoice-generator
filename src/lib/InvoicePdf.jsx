@@ -62,6 +62,11 @@ export function InvoicePdf({ v, images, qrSize }) {
   const { color, gst } = v
   const cell = (width, extra = {}) => [s.cell, width ? { width } : { flexGrow: 1, flexBasis: 0 }, extra]
   const right = { textAlign: 'right' }
+  // Columns left to right; every one but the last has a line on its right.
+  const cols = [COLS.idx, null, gst && COLS.hsn, COLS.qty, COLS.rate, gst && COLS.gst, COLS.amount].filter((w) => w !== false)
+  const sep = (idx, lineColor = C.line2) =>
+    idx < cols.length - 1 ? { borderRightWidth: px(1), borderRightColor: lineColor } : {}
+  const heads = [['#'], ['Item'], gst && ['HSN/SAC'], ['Pcs', right], ['Rate', right], gst && ['GST', right], ['Amount', right]].filter(Boolean)
 
   return (
     <Document title={`Invoice ${v.meta[0][1]}`} author={v.businessName} creator="Invoice Generator" producer="Invoice Generator">
@@ -128,39 +133,48 @@ export function InvoicePdf({ v, images, qrSize }) {
             </View>
           </View>
 
-          {/* Items */}
-          <View style={{ marginTop: px(24) }}>
+          {/* Items. The table stretches down the page, its column lines running to the totals. */}
+          <View
+            style={{
+              marginTop: px(24),
+              flexGrow: 1,
+              borderWidth: px(1),
+              borderColor: C.line2,
+            }}
+          >
             <View style={[s.row, { backgroundColor: color }]} fixed>
-              <Text style={[cell(COLS.idx), s.th]}>#</Text>
-              <Text style={[cell(), s.th]}>Item</Text>
-              {gst && <Text style={[cell(COLS.hsn), s.th]}>HSN/SAC</Text>}
-              <Text style={[cell(COLS.qty), s.th, right]}>Pcs</Text>
-              <Text style={[cell(COLS.rate), s.th, right]}>Rate</Text>
-              {gst && <Text style={[cell(COLS.gst), s.th, right]}>GST</Text>}
-              <Text style={[cell(COLS.amount), s.th, right]}>Amount</Text>
+              {heads.map(([label, align], idx) => (
+                <Text key={label} style={[cell(cols[idx]), s.th, align || {}, sep(idx, tint(color, 0.6))]}>
+                  {label}
+                </Text>
+              ))}
             </View>
-            {v.items.map((i, idx) => (
-              <View
-                key={i.id}
-                wrap={false}
-                style={[
-                  s.row,
-                  {
-                    backgroundColor: idx % 2 ? tint(color, 0.035) : '#ffffff',
-                    borderBottomWidth: px(1),
-                    borderBottomColor: C.line,
-                  },
-                ]}
-              >
-                <Text style={[cell(COLS.idx), { color: C.faint }]}>{idx + 1}</Text>
-                <Text style={[cell(), { fontWeight: 500 }]}>{i.name}</Text>
-                {gst && <Text style={[cell(COLS.hsn), s.muted]}>{i.hsn}</Text>}
-                <Text style={[cell(COLS.qty), right]}>{Number(i.qty) || 0}</Text>
-                <Text style={[cell(COLS.rate), right]}>{num(i.price)}</Text>
-                {gst && <Text style={[cell(COLS.gst), right]}>{Number(i.gstRate) || 0}%</Text>}
-                <Text style={[cell(COLS.amount), right, { fontWeight: 500 }]}>{num(i.amount)}</Text>
-              </View>
-            ))}
+            {v.items.map((i, idx) => {
+              const cells = [
+                [idx + 1, { color: C.faint }],
+                [i.name, { fontWeight: 500 }],
+                gst && [i.hsn, s.muted],
+                [Number(i.qty) || 0, right],
+                [num(i.price), right],
+                gst && [`${Number(i.gstRate) || 0}%`, right],
+                [num(i.amount), [right, { fontWeight: 500 }]],
+              ].filter(Boolean)
+              return (
+                <View key={i.id} wrap={false} style={[s.row, { borderBottomWidth: px(1), borderBottomColor: C.line }]}>
+                  {cells.map(([text, style], c) => (
+                    <Text key={c} style={[cell(cols[c]), ...[style].flat(), sep(c)]}>
+                      {text}
+                    </Text>
+                  ))}
+                </View>
+              )
+            })}
+            {/* Empty space under the last item, with the column lines carried down */}
+            <View style={[s.row, { flexGrow: 1 }]}>
+              {cols.map((w, c) => (
+                <View key={c} style={[w ? { width: w } : { flexGrow: 1, flexBasis: 0 }, sep(c)]} />
+              ))}
+            </View>
           </View>
 
           {/* Totals */}
@@ -204,8 +218,6 @@ export function InvoicePdf({ v, images, qrSize }) {
               </View>
             </View>
           </View>
-
-          <View style={{ flexGrow: 1 }} />
 
           {/* Bank details, QR, signature */}
           <View wrap={false}>

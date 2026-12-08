@@ -18,6 +18,11 @@ const InvoiceDocument = forwardRef(function InvoiceDocument({ invoice, template,
 
   const th = 'px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wider'
   const td = 'px-3 py-2.5 align-top'
+  // Columns left to right (null = Item, which takes the rest); every one but the last has a line on its right.
+  const cols = [36, null, gst && 80, 60, 105, gst && 62, 120].filter((w) => w !== false)
+  const sep = (c, lineColor = '#cbd5e1') =>
+    c < cols.length - 1 ? { borderRight: `1px solid ${lineColor}` } : {}
+  const heads = [['#'], ['Item'], gst && ['HSN/SAC'], ['Pcs', 'text-right'], ['Rate', 'text-right'], gst && ['GST', 'text-right'], ['Amount', 'text-right']].filter(Boolean)
 
   return (
     <div
@@ -86,37 +91,52 @@ const InvoiceDocument = forwardRef(function InvoiceDocument({ invoice, template,
           </div>
         </div>
 
-        {/* Items */}
-        <table className="mt-6 w-full border-collapse">
-          <thead>
-            <tr style={{ background: color, color: '#fff' }}>
-              <th className={th} style={{ width: 36 }}>#</th>
-              <th className={th}>Item</th>
-              {gst && <th className={th} style={{ width: 80 }}>HSN/SAC</th>}
-              <th className={`${th} text-right`} style={{ width: 60 }}>Pcs</th>
-              <th className={`${th} text-right`} style={{ width: 105 }}>Rate</th>
-              {gst && <th className={`${th} text-right`} style={{ width: 62 }}>GST</th>}
-              <th className={`${th} text-right`} style={{ width: 120 }}>Amount</th>
-            </tr>
-          </thead>
-          <tbody>
-            {v.items.map((i, idx) => (
-              <tr
-                key={i.id}
-                style={{ background: idx % 2 ? tint(color, 0.035) : '#fff' }}
-                className="border-b border-slate-200"
-              >
-                <td className={`${td} text-slate-500`}>{idx + 1}</td>
-                <td className={`${td} font-medium`}>{i.name}</td>
-                {gst && <td className={`${td} text-slate-600`}>{i.hsn}</td>}
-                <td className={`${td} text-right`}>{Number(i.qty) || 0}</td>
-                <td className={`${td} text-right`}>{num(i.price)}</td>
-                {gst && <td className={`${td} text-right`}>{Number(i.gstRate) || 0}%</td>}
-                <td className={`${td} text-right font-medium`}>{num(i.amount)}</td>
+        {/* Items. The table stretches down the page, its column lines running to the totals. */}
+        <div className="mt-6 flex flex-1 flex-col border border-slate-300">
+          <table className="w-full border-separate" style={{ tableLayout: 'fixed', borderSpacing: 0 }}>
+            <thead>
+              <tr style={{ background: color, color: '#fff' }}>
+                {heads.map(([label, align], c) => (
+                  <th
+                    key={label}
+                    className={`${th} ${align || ''}`}
+                    style={{ width: cols[c] || undefined, ...sep(c, tint(color, 0.6)) }}
+                  >
+                    {label}
+                  </th>
+                ))}
               </tr>
+            </thead>
+            <tbody>
+              {v.items.map((i, idx) => {
+                const cells = [
+                  [idx + 1, 'text-slate-500'],
+                  [i.name, 'font-medium'],
+                  gst && [i.hsn, 'text-slate-600'],
+                  [Number(i.qty) || 0, 'text-right'],
+                  [num(i.price), 'text-right'],
+                  gst && [`${Number(i.gstRate) || 0}%`, 'text-right'],
+                  [num(i.amount), 'text-right font-medium'],
+                ].filter(Boolean)
+                return (
+                  <tr key={i.id}>
+                    {cells.map(([text, cls], c) => (
+                      <td key={c} className={`${td} ${cls} border-b border-slate-200`} style={sep(c)}>
+                        {text}
+                      </td>
+                    ))}
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+          {/* Empty space under the last item, with the column lines carried down */}
+          <div className="flex flex-1">
+            {cols.map((w, c) => (
+              <div key={c} className={w ? 'shrink-0' : 'min-w-0 flex-1'} style={{ width: w || undefined, ...sep(c) }} />
             ))}
-          </tbody>
-        </table>
+          </div>
+        </div>
 
         {/* Totals */}
         <div className="mt-5 flex items-start justify-between gap-8">
@@ -151,8 +171,6 @@ const InvoiceDocument = forwardRef(function InvoiceDocument({ invoice, template,
             </div>
           </div>
         </div>
-
-        <div className="flex-1" />
 
         {/* Bank details, QR, signature */}
         {v.showFooter && (
