@@ -7,7 +7,7 @@ A web app (PWA) for making invoices on a phone or computer and downloading them 
 ## Features
 
 - **Template, set up once:** logo, address, phone, GSTIN, bank details, payment QR (made from a UPI ID with the invoice amount, or an uploaded QR image), signature, terms, theme color. More than one template is supported.
-- **Invoices:** customer, products with quantity, unit (Pcs, Kg, Litre, Box and more, or any typed unit) and price, optional GST per invoice (CGST + SGST or IGST, shown for each GST rate, with "Reverse Charge: No"), discount in % or ₹, round off, amount in words.
+- **Invoices:** customer, products with quantity, unit (Pcs, Kg, Litre, Box and more, or any typed unit) and price, optional GST per invoice (CGST + SGST or IGST; with more than one GST rate, a small rate-wise "Tax summary" table keeps the totals short; "Reverse Charge: No"), discount in % or ₹, round off, amount in words.
 - **Invoice numbers:** set by the app, in order with no gaps and never repeated, e.g. `INV-0001/26-27`. Numbering starts again each financial year (1 April); this can be turned off in Settings.
 - **Quotations:** switch between Invoice and Quotation on the New Invoice page. Quotations have their own numbers (e.g. `QT-0001/26-27`, prefix set in Settings), a "Valid until" date (15 days by default), GST only when turned on, and no payment QR. Mark them Accepted or Rejected (past the valid date they show as Expired), and turn one into an invoice in one tap: the invoice is filled in and shows "Quotation Ref".
 - **Preview and PDF:** A4 preview, PDF download (real text, so it can be selected and searched; English and Tamil), share on mobile.

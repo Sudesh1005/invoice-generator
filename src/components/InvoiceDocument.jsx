@@ -155,6 +155,40 @@ const InvoiceDocument = forwardRef(function InvoiceDocument({ invoice, template,
               Amount in words
             </div>
             <div className="mt-0.5 font-medium">{amountInWords(v.grandTotal)}</div>
+            {v.taxTable && (
+              <div className="mt-4">
+                <div className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase">Tax summary</div>
+                <table className="mt-1 w-full border-separate rounded border border-slate-300 text-[12px]" style={{ borderSpacing: 0 }}>
+                  <thead>
+                    <tr className="bg-slate-50">
+                      {v.taxTable.heads.map((h, c) => (
+                        <th
+                          key={h}
+                          className={`px-2 py-[3px] text-[11px] font-semibold text-slate-500 ${c ? 'text-right' : 'text-left'}`}
+                          style={c ? {} : { width: 60 }}
+                        >
+                          {h}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {v.taxTable.rows.map((r) => (
+                      <tr key={r[0]}>
+                        {r.map((x, c) => (
+                          <td
+                            key={c}
+                            className={`border-t border-slate-200 px-2 py-[3px] ${c ? 'text-right' : 'text-slate-600'}`}
+                          >
+                            {typeof x === 'number' ? num(x) : x}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
             {v.notes && (
               <div className="mt-4">
                 <div className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase">Notes</div>

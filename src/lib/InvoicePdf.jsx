@@ -198,6 +198,32 @@ export function InvoicePdf({ v, images, qrSize }) {
             <View style={{ flexGrow: 1, flexBasis: 0, marginRight: px(32) }}>
               <Text style={[s.label, { color: C.faint }]}>Amount in words</Text>
               <Text style={{ marginTop: px(2), fontWeight: 500 }}>{amountInWords(v.grandTotal)}</Text>
+              {v.taxTable && (
+                <View style={{ marginTop: px(16) }}>
+                  <Text style={[s.label, { color: C.faint }]}>Tax summary</Text>
+                  <View style={{ marginTop: px(4), borderWidth: px(1), borderColor: C.line2, borderRadius: px(4) }}>
+                    {[v.taxTable.heads, ...v.taxTable.rows].map((r, ri) => (
+                      <View
+                        key={ri}
+                        style={[s.row, ri > 0 && { borderTopWidth: px(1), borderTopColor: C.line }, ri === 0 && { backgroundColor: '#f8fafc' }]}
+                      >
+                        {r.map((x, c) => (
+                          <Text
+                            key={c}
+                            style={[
+                              { paddingHorizontal: px(8), paddingVertical: px(3), fontSize: px(12) },
+                              c === 0 ? { width: px(60) } : { flexGrow: 1, flexBasis: 0, textAlign: 'right' },
+                              ri === 0 ? { fontWeight: 600, color: C.faint, fontSize: px(11) } : c === 0 ? s.muted : {},
+                            ]}
+                          >
+                            {typeof x === 'number' ? num(x) : x}
+                          </Text>
+                        ))}
+                      </View>
+                    ))}
+                  </View>
+                </View>
+              )}
               {v.notes && (
                 <View style={{ marginTop: px(16) }}>
                   <Text style={[s.label, { color: C.faint }]}>Notes</Text>

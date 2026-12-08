@@ -73,9 +73,25 @@ export function buildView(invoice, template, totals) {
     const pct = invoice.discount?.type === 'percent' ? ` (${Number(invoice.discount.value)}%)` : ''
     lines.push([`Discount${pct}`, -totals.discount])
   }
+  // With two or more GST rates, the totals show one CGST / SGST (or IGST) line each and the
+  // rate-wise split goes in a small table beside them, so the totals don't grow with every rate.
+  // With one rate the totals keep "CGST @9%" style lines and there is no table.
+  let taxTable = null
   if (gst) {
     if (totals.discount) lines.push(['Taxable Value', totals.taxable])
-    lines.push(...taxLines(totals))
+    const taxed = (totals.byRate || []).filter((b) => b.tax)
+    if (taxed.length > 1) {
+      if (totals.intra) lines.push(['CGST', totals.cgst], ['SGST', totals.sgst])
+      else lines.push(['IGST', totals.igst])
+      taxTable = {
+        heads: totals.intra ? ['Rate', 'Taxable', 'CGST', 'SGST'] : ['Rate', 'Taxable', 'IGST'],
+        rows: taxed.map((b) => [
+          `${Number(b.rate.toFixed(3))}%`,
+          b.taxable,
+          ...(totals.intra ? [b.cgst, b.sgst] : [b.igst]),
+        ]),
+      }
+    } else lines.push(...taxLines(totals))
   }
   if (totals.roundOff) lines.push(['Round Off', totals.roundOff])
 
@@ -123,6 +139,7 @@ export function buildView(invoice, template, totals) {
       .filter((i) => i.name?.trim() || i.amount)
       .map((i) => ({ ...i, qtyText: `${Number(i.qty) || 0} ${unitOf(i)}` })),
     lines,
+    taxTable,
     grandTotal: totals.grandTotal,
     notes: invoice.notes?.trim() || '',
     qr,
