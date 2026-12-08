@@ -5,7 +5,7 @@ import { requestPersist, useStore } from '../lib/store'
 import { formatNumber } from '../lib/invoice'
 import { downloadBlob, formatBytes, sizeOf, today } from '../lib/utils'
 
-const BACKUP_KEYS = ['templates', 'invoices', 'products', 'customers', 'settings']
+const BACKUP_KEYS = ['templates', 'templateVersions', 'invoices', 'products', 'customers', 'settings']
 
 export default function Settings() {
   const { data, update, replaceAll, toast } = useStore()
@@ -142,7 +142,7 @@ function StorageCard() {
   }, [data])
 
   const parts = [
-    ['Templates', data.templates.length, sizeOf(data.templates), 'bg-indigo-500'],
+    ['Templates', data.templates.length, sizeOf(data.templates) + sizeOf(data.templateVersions), 'bg-indigo-500'],
     ['Invoices', data.invoices.length, sizeOf(data.invoices), 'bg-emerald-500'],
     ['Products & customers', data.products.length + data.customers.length, sizeOf(data.products) + sizeOf(data.customers), 'bg-amber-500'],
     ['Draft & settings', null, sizeOf(data.draft) + sizeOf(data.settings), 'bg-slate-400'],

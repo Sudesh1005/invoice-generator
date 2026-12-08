@@ -5,6 +5,8 @@ import ProductPicker from '../components/ProductPicker'
 import { useStore } from '../lib/store'
 import { calcTotals, GST_RATES, newInvoice, newItem } from '../lib/invoice'
 import { addDays, money, r2 } from '../lib/utils'
+import { gstPlace, isValidGstin, stateFromGstin, stateLabel, STATES } from '../lib/gst'
+import { ensureVersion, isOutdated, pruneVersions, templateFor } from '../lib/templateVersions'
 
 const DUE_OPTIONS = [
   ['', 'No due date'],
@@ -19,7 +21,21 @@ export default function InvoiceForm({ initial, mode, go }) {
   const [inv, setInv] = useState(initial)
   const done = useRef(false)
   const template = data.templates.find((t) => t.id === inv.templateId)
+  // Business details this invoice prints: its saved copy when editing, else the template now.
+  const business = templateFor(data, inv)
   const totals = useMemo(() => calcTotals(inv), [inv])
+
+  // GST type follows from the two states: same state CGST + SGST, other state IGST.
+  const place = gstPlace(business, inv.customer)
+  const gstOn = inv.gst.enabled
+  useEffect(() => {
+    if (!gstOn) return
+    setInv((p) => {
+      const type = place.type || p.gst.type
+      if (p.gst.type === type && p.placeOfSupply === place.place) return p
+      return { ...p, gst: { ...p.gst, type }, placeOfSupply: place.place }
+    })
+  }, [gstOn, place.type, place.place])
 
   // New invoices are saved as a draft while typing, so nothing is lost if the app closes.
   const latest = useRef(inv)
@@ -88,7 +104,7 @@ export default function InvoiceForm({ initial, mode, go }) {
   }
 
   const generate = async () => {
-    if (!template) return toast('Please choose a template first', 'error')
+    if (!business) return toast('Please choose a template first', 'error')
     if (!inv.number.trim()) return toast('Invoice number is empty', 'error')
     const items = inv.items.filter((i) => i.name.trim())
     if (!items.length) return toast('Add at least one product', 'error')
@@ -101,8 +117,16 @@ export default function InvoiceForm({ initial, mode, go }) {
     if (clash && !confirm(`Invoice number ${inv.number} is already used. Save anyway?`)) return
 
     const clean = items.map(({ _auto, ...rest }) => rest) // eslint-disable-line no-unused-vars -- older drafts may carry _auto
+    // Keep the business details as they are now with this invoice, so later template edits
+    // don't change it. An edited invoice keeps the copy it already has.
+    let versions = data.templateVersions
+    let vid = inv.templateVersionId
+    if (!vid || !versions.some((v) => v.vid === vid)) [vid, versions] = ensureVersion(versions, template)
+
     const final = {
       ...inv,
+      templateVersionId: vid,
+      placeOfSupply: inv.gst.enabled ? inv.placeOfSupply || '' : '',
       number: inv.number.trim(),
       items: clean,
       createdAt: inv.createdAt || Date.now(),
@@ -111,9 +135,9 @@ export default function InvoiceForm({ initial, mode, go }) {
     final.total = calcTotals(final).grandTotal
 
     done.current = true
-    await update('invoices', (list) =>
-      isNew ? [final, ...list] : list.map((x) => (x.id === final.id ? final : x)),
-    )
+    const invoices = isNew ? [final, ...data.invoices] : data.invoices.map((x) => (x.id === final.id ? final : x))
+    await update('templateVersions', pruneVersions(versions, invoices))
+    await update('invoices', invoices)
     if (isNew) await update('settings', (s) => ({ ...s, nextNumber: (Number(s.nextNumber) || 0) + 1 }))
     // New product names are added to the Products list. Saved products keep the price set
     // in the Products tab; they only count one more use, so the most used ones list first.
@@ -148,7 +172,8 @@ export default function InvoiceForm({ initial, mode, go }) {
     go(`preview/${final.id}`)
   }
 
-  const gstOn = inv.gst.enabled
+  const custGstinState = stateFromGstin(inv.customer.gstin)
+  const outdated = mode === 'edit' && isOutdated(data, inv)
 
   return (
     <div className="space-y-4">
@@ -172,7 +197,7 @@ export default function InvoiceForm({ initial, mode, go }) {
               <select
                 className="input"
                 value={inv.templateId || ''}
-                onChange={(e) => set({ templateId: e.target.value })}
+                onChange={(e) => set({ templateId: e.target.value, templateVersionId: null })}
               >
                 {!template && <option value="">Choose a template</option>}
                 {data.templates.map((t) => (
@@ -225,6 +250,20 @@ export default function InvoiceForm({ initial, mode, go }) {
         </div>
       </Card>
 
+      {outdated && (
+        <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200">
+          This invoice keeps the business details (address, bank, logo…) it was made with. Your template has
+          changed since.{' '}
+          <button
+            type="button"
+            className="font-semibold text-indigo-700 underline"
+            onClick={() => set({ templateVersionId: null })}
+          >
+            Use current details
+          </button>
+        </div>
+      )}
+
       {/* Customer */}
       <Card title="Customer" subtitle="Who is this invoice for?">
         <div className="grid gap-3 sm:grid-cols-2">
@@ -260,14 +299,41 @@ export default function InvoiceForm({ initial, mode, go }) {
             />
           </Field>
           {gstOn && (
-            <Field label="Customer GSTIN (optional)" className="sm:col-span-2">
-              <input
-                className="input uppercase"
-                maxLength={15}
-                value={inv.customer.gstin}
-                onChange={(e) => setCustomer({ gstin: e.target.value.toUpperCase() })}
-              />
-            </Field>
+            <>
+              <Field
+                label="Customer GSTIN (optional)"
+                hint={
+                  inv.customer.gstin && !isValidGstin(inv.customer.gstin)
+                    ? '⚠ This does not look like a GSTIN (15 characters, e.g. 33ABCDE1234F1Z5).'
+                    : undefined
+                }
+              >
+                <input
+                  className="input uppercase"
+                  maxLength={15}
+                  value={inv.customer.gstin}
+                  onChange={(e) => setCustomer({ gstin: e.target.value.toUpperCase().trim() })}
+                />
+              </Field>
+              <Field
+                label="Customer state"
+                hint={custGstinState ? 'Taken from the GSTIN.' : 'Leave empty for a local customer (same state as you).'}
+              >
+                <select
+                  className="input"
+                  disabled={!!custGstinState}
+                  value={custGstinState || inv.customer.state || ''}
+                  onChange={(e) => setCustomer({ state: e.target.value })}
+                >
+                  <option value="">Same state as my business</option>
+                  {STATES.map(([code, name]) => (
+                    <option key={code} value={code}>
+                      {name} ({code})
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </>
           )}
         </div>
       </Card>
@@ -282,20 +348,45 @@ export default function InvoiceForm({ initial, mode, go }) {
         />
         {gstOn && (
           <div className="mt-4 border-t border-slate-100 pt-4">
-            <span className="label">GST type</span>
-            <Segmented
-              value={inv.gst.type}
-              onChange={(v) => set({ gst: { ...inv.gst, type: v } })}
-              options={[
-                ['intra', 'CGST + SGST'],
-                ['inter', 'IGST'],
-              ]}
-            />
-            <p className="mt-2 text-xs text-slate-500">
-              {inv.gst.type === 'intra'
-                ? 'Same state customer: tax is split half CGST, half SGST.'
-                : 'Other state customer: full tax as IGST.'}
-            </p>
+            {place.type ? (
+              // Worked out from the states: nothing to choose.
+              <div className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900 ring-1 ring-emerald-200">
+                <div>
+                  Place of supply: <span className="font-semibold">{stateLabel(place.place)}</span>
+                </div>
+                <div className="mt-0.5">
+                  {place.type === 'intra' ? (
+                    <>
+                      <span className="font-semibold">CGST + SGST</span>: customer is in your state.
+                    </>
+                  ) : (
+                    <>
+                      <span className="font-semibold">IGST</span>: customer is in another state.
+                    </>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <>
+                <span className="label">GST type</span>
+                <Segmented
+                  value={inv.gst.type}
+                  onChange={(v) => set({ gst: { ...inv.gst, type: v } })}
+                  options={[
+                    ['intra', 'CGST + SGST'],
+                    ['inter', 'IGST'],
+                  ]}
+                />
+                <p className="mt-2 text-xs text-slate-500">
+                  Add your GSTIN or state to the template and this is chosen for you.{' '}
+                  {template && (
+                    <button type="button" className="font-medium text-indigo-600" onClick={() => go(`template/${template.id}`)}>
+                      Edit template
+                    </button>
+                  )}
+                </p>
+              </>
+            )}
           </div>
         )}
       </Card>

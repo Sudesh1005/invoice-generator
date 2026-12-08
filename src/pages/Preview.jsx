@@ -6,11 +6,12 @@ import { useStore } from '../lib/store'
 import { calcTotals, formatNumber } from '../lib/invoice'
 import { downloadBlob, money, safeFileName, today, uid } from '../lib/utils'
 import { invoicePdfBlob } from '../lib/pdf'
+import { pruneVersions, templateFor } from '../lib/templateVersions'
 
 export default function Preview({ id, go }) {
   const { data, update, toast } = useStore()
   const invoice = data.invoices.find((x) => x.id === id)
-  const template = data.templates.find((t) => t.id === invoice?.templateId)
+  const template = templateFor(data, invoice)
   const totals = useMemo(() => (invoice ? calcTotals(invoice) : null), [invoice])
   const [busy, setBusy] = useState('')
 
@@ -62,6 +63,7 @@ export default function Preview({ id, go }) {
     update('draft', {
       ...rest,
       id: uid(),
+      templateVersionId: null, // a copy uses the business details as they are now
       number: formatNumber(data.settings),
       date: today(),
       dueDate: '',
@@ -73,7 +75,9 @@ export default function Preview({ id, go }) {
 
   const remove = () => {
     if (!confirm(`Delete invoice ${invoice.number}? This cannot be undone.`)) return
-    update('invoices', (list) => list.filter((x) => x.id !== invoice.id))
+    const invoices = data.invoices.filter((x) => x.id !== invoice.id)
+    update('invoices', invoices)
+    update('templateVersions', (v) => pruneVersions(v, invoices))
     toast('Invoice deleted')
     go('history')
   }

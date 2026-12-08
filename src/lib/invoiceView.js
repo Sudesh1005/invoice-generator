@@ -1,5 +1,6 @@
 // What the invoice shows, worked out once and used by both the screen preview and the PDF.
 import { fmtDate } from './utils'
+import { businessState, customerState, stateLabel } from './gst'
 
 /** upi://pay link that opens GPay / PhonePe / Paytm with the amount filled in. */
 export function upiLink({ upiId, name, amount, note }) {
@@ -61,11 +62,13 @@ export function buildView(invoice, template, totals) {
   }
   if (totals.roundOff) lines.push(['Round Off', totals.roundOff])
 
+  const homeState = stateLabel(businessState(t))
   const meta = [
     ['Invoice No', invoice.number],
     ['Date', fmtDate(invoice.date)],
   ]
   if (invoice.dueDate) meta.push(['Due Date', fmtDate(invoice.dueDate)])
+  if (gst && stateLabel(invoice.placeOfSupply)) meta.push(['Place of Supply', stateLabel(invoice.placeOfSupply)])
 
   return {
     t,
@@ -77,12 +80,17 @@ export function buildView(invoice, template, totals) {
     contact: [t.phone && `Ph: ${t.phone}`, t.email].filter(Boolean).join('   |   '),
     website: t.website?.trim() || '',
     gstin: t.gstin?.trim() || '',
+    // GSTIN, and on tax invoices the business's state next to it.
+    taxLine: [t.gstin?.trim() && `GSTIN: ${t.gstin.trim()}`, gst && homeState && `State: ${homeState}`]
+      .filter(Boolean)
+      .join('   |   '),
     meta,
     customer: {
       name: c.name?.trim() || '—',
       address: tidy(c.address),
       phone: c.phone?.trim() || '',
       gstin: gst ? c.gstin?.trim() || '' : '',
+      state: gst ? stateLabel(customerState(c)) : '',
     },
     items: totals.items.filter((i) => i.name?.trim() || i.amount),
     lines,

@@ -21,7 +21,7 @@ export default function Templates({ go }) {
   const remove = (t) => {
     const used = invoices.filter((i) => i.templateId === t.id).length
     const msg = used
-      ? `${used} saved invoice(s) use "${t.name}". They will lose their logo and details. Delete anyway?`
+      ? `Delete template "${t.name}"? The ${used} invoice(s) made with it keep their details.`
       : `Delete template "${t.name}"?`
     if (!confirm(msg)) return
     const rest = templates.filter((x) => x.id !== t.id)

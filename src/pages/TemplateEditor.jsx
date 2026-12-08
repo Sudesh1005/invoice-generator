@@ -5,6 +5,7 @@ import { Card, Field, ImageInput, PageTitle, Scaled, Segmented, Switch } from '.
 import { requestPersist, useStore } from '../lib/store'
 import { calcTotals, SAMPLE_INVOICE } from '../lib/invoice'
 import { uid } from '../lib/utils'
+import { isValidGstin, stateFromGstin, STATES } from '../lib/gst'
 
 const COLORS = ['#4f46e5', '#0f766e', '#2563eb', '#b91c1c', '#c2410c', '#7c3aed', '#be185d', '#1e293b']
 
@@ -18,6 +19,7 @@ export const blankTemplate = () => ({
   email: '',
   website: '',
   gstin: '',
+  state: '',
   bank: { accountName: '', accountNumber: '', ifsc: '', bankName: '', branch: '' },
   qrMode: 'upi',
   upiId: '',
@@ -94,13 +96,43 @@ export default function TemplateEditor({ id, go }) {
             <Field label="Website">
               <input className="input" value={t.website} onChange={(e) => set({ website: e.target.value })} />
             </Field>
-            <Field label="GSTIN">
+            <Field
+              label="GSTIN"
+              hint={
+                t.gstin && !isValidGstin(t.gstin)
+                  ? '⚠ This does not look like a GSTIN (15 characters, e.g. 33ABCDE1234F1Z5).'
+                  : undefined
+              }
+            >
               <input
                 className="input uppercase"
                 maxLength={15}
                 value={t.gstin}
-                onChange={(e) => set({ gstin: e.target.value.toUpperCase() })}
+                onChange={(e) => set({ gstin: e.target.value.toUpperCase().trim() })}
               />
+            </Field>
+            <Field
+              label="State"
+              className="sm:col-span-2"
+              hint={
+                stateFromGstin(t.gstin)
+                  ? 'Taken from your GSTIN.'
+                  : 'Used to choose CGST + SGST or IGST on each invoice.'
+              }
+            >
+              <select
+                className="input"
+                disabled={!!stateFromGstin(t.gstin)}
+                value={stateFromGstin(t.gstin) || t.state || ''}
+                onChange={(e) => set({ state: e.target.value })}
+              >
+                <option value="">Choose your state</option>
+                {STATES.map(([code, name]) => (
+                  <option key={code} value={code}>
+                    {name} ({code})
+                  </option>
+                ))}
+              </select>
             </Field>
           </div>
         </div>

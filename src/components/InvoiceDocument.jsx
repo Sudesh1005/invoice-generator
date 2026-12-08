@@ -46,7 +46,7 @@ const InvoiceDocument = forwardRef(function InvoiceDocument({ invoice, template,
               {v.address && <div className="mt-1 whitespace-pre-line text-slate-600">{v.address}</div>}
               {v.contact && <div className="text-slate-600">{v.contact}</div>}
               {v.website && <div className="text-slate-600">{v.website}</div>}
-              {v.gstin && <div className="mt-1 font-semibold">GSTIN: {v.gstin}</div>}
+              {v.taxLine && <div className="mt-1 font-semibold">{v.taxLine}</div>}
             </div>
           </div>
           <div className="shrink-0 text-right">
@@ -75,6 +75,7 @@ const InvoiceDocument = forwardRef(function InvoiceDocument({ invoice, template,
           {v.customer.address && <div className="whitespace-pre-line text-slate-600">{v.customer.address}</div>}
           {v.customer.phone && <div className="text-slate-600">Ph: {v.customer.phone}</div>}
           {v.customer.gstin && <div className="font-medium">GSTIN: {v.customer.gstin}</div>}
+          {v.customer.state && <div className="text-slate-600">State: {v.customer.state}</div>}
         </div>
 
         {/* Items */}

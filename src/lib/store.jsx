@@ -1,8 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { get, set } from 'idb-keyval'
+import { migrateInvoices } from './templateVersions'
 
 // Everything is kept in the browser's IndexedDB, one key per collection.
-export const STORE_KEYS = ['templates', 'invoices', 'products', 'customers', 'settings', 'draft']
+export const STORE_KEYS = ['templates', 'templateVersions', 'invoices', 'products', 'customers', 'settings', 'draft']
 
 export const DEFAULT_SETTINGS = {
   prefix: 'INV-',
@@ -13,6 +14,7 @@ export const DEFAULT_SETTINGS = {
 
 const DEFAULTS = {
   templates: [],
+  templateVersions: [],
   invoices: [],
   products: [],
   customers: [],
@@ -23,10 +25,12 @@ const DEFAULTS = {
 function normalize(src) {
   const d = {}
   for (const k of STORE_KEYS) d[k] = src?.[k] ?? DEFAULTS[k]
-  for (const k of ['templates', 'invoices', 'products', 'customers'])
+  for (const k of ['templates', 'templateVersions', 'invoices', 'products', 'customers'])
     if (!Array.isArray(d[k])) d[k] = []
   d.settings = { ...DEFAULT_SETTINGS, ...(d.settings || {}) }
-  return d
+  const migrated = migrateInvoices(d.invoices, d.templates, d.templateVersions)
+  if (migrated) Object.assign(d, migrated)
+  return { data: d, migrated: !!migrated }
 }
 
 const StoreContext = createContext(null)
@@ -62,8 +66,13 @@ export function StoreProvider({ children }) {
     ;(async () => {
       const raw = {}
       for (const k of STORE_KEYS) raw[k] = await readKey(k)
-      ref.current = normalize(raw)
-      setData(ref.current)
+      const { data: d, migrated } = normalize(raw)
+      if (migrated) {
+        await writeKey('templateVersions', d.templateVersions)
+        await writeKey('invoices', d.invoices)
+      }
+      ref.current = d
+      setData(d)
     })()
   }, [])
 
@@ -77,7 +86,7 @@ export function StoreProvider({ children }) {
   }, [])
 
   const replaceAll = useCallback(async (src) => {
-    const d = normalize(src)
+    const { data: d } = normalize(src)
     for (const k of STORE_KEYS) await writeKey(k, d[k])
     ref.current = d
     setData(d)

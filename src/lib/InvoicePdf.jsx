@@ -79,7 +79,7 @@ export function InvoicePdf({ v, images, qrSize }) {
                 {v.address && <Text style={[s.muted, { marginTop: px(4) }]}>{v.address}</Text>}
                 {v.contact && <Text style={s.muted}>{v.contact}</Text>}
                 {v.website && <Text style={s.muted}>{v.website}</Text>}
-                {v.gstin && <Text style={{ marginTop: px(4), fontWeight: 600 }}>GSTIN: {v.gstin}</Text>}
+                {v.taxLine && <Text style={{ marginTop: px(4), fontWeight: 600 }}>{v.taxLine}</Text>}
               </View>
             </View>
             <View style={{ alignItems: 'flex-end', marginLeft: px(24) }}>
@@ -110,6 +110,7 @@ export function InvoicePdf({ v, images, qrSize }) {
             {v.customer.address && <Text style={s.muted}>{v.customer.address}</Text>}
             {v.customer.phone && <Text style={s.muted}>Ph: {v.customer.phone}</Text>}
             {v.customer.gstin && <Text style={{ fontWeight: 500 }}>GSTIN: {v.customer.gstin}</Text>}
+            {v.customer.state && <Text style={s.muted}>State: {v.customer.state}</Text>}
           </View>
 
           {/* Items */}
