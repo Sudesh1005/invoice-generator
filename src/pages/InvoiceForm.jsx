@@ -639,8 +639,8 @@ export default function InvoiceForm({ initial, mode, go }) {
         </dl>
       </Card>
 
-      {/* Sticky action bar */}
-      <div className="sticky bottom-[76px] z-20 md:bottom-4">
+      {/* Action bar, at the end of the page */}
+      <div>
         <div className="flex items-center justify-between gap-3 rounded-2xl bg-slate-900 p-3 pl-4 text-white shadow-xl">
           <div>
             <div className="text-xs text-slate-400">Grand total</div>
