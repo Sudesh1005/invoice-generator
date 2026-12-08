@@ -71,7 +71,6 @@ export function InvoicePdf({ v, images, qrSize }) {
   return (
     <Document title={`Invoice ${v.meta[0][1]}`} author={v.businessName} creator="Invoice Generator" producer="Invoice Generator">
       <Page size="A4" style={s.page}>
-        <View fixed style={{ position: 'absolute', top: 0, left: 0, right: 0, height: px(8), backgroundColor: color }} />
         <View style={s.body}>
           {/* Header */}
           <View style={[s.row, { justifyContent: 'space-between' }]}>
@@ -100,10 +99,13 @@ export function InvoicePdf({ v, images, qrSize }) {
             </View>
           </View>
 
+          {/* Thin line in the business colour between the header and the customer */}
+          <View style={{ marginTop: px(16), height: px(2), backgroundColor: color }} />
+
           {/* Customer, and where to deliver */}
           <View
             style={{
-              marginTop: px(24),
+              marginTop: px(16),
               flexDirection: 'row',
               backgroundColor: tint(color, 0.07),
               borderRadius: px(8),

@@ -36,8 +36,7 @@ const InvoiceDocument = forwardRef(function InvoiceDocument({ invoice, template,
         lineHeight: 1.45,
       }}
     >
-      <div style={{ height: 8, background: color }} />
-      <div className="flex flex-1 flex-col px-10 pt-8 pb-8">
+      <div className="flex flex-1 flex-col px-10 pt-10 pb-8">
         {/* Header */}
         <div className="flex items-start justify-between gap-6">
           <div className="flex min-w-0 items-start gap-4">
@@ -71,8 +70,11 @@ const InvoiceDocument = forwardRef(function InvoiceDocument({ invoice, template,
           </div>
         </div>
 
+        {/* Thin line in the business colour between the header and the customer */}
+        <div className="mt-4" style={{ height: 2, background: color }} />
+
         {/* Customer, and where to deliver */}
-        <div className="mt-6 flex rounded-lg px-4 py-3" style={{ background: tint(color, 0.07) }}>
+        <div className="mt-4 flex rounded-lg px-4 py-3" style={{ background: tint(color, 0.07) }}>
           <div className="min-w-0 flex-1">
             <div className="text-[11px] font-semibold tracking-wider uppercase" style={{ color }}>
               Customer
