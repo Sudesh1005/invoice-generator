@@ -66,16 +66,28 @@ const InvoiceDocument = forwardRef(function InvoiceDocument({ invoice, template,
           </div>
         </div>
 
-        {/* Bill to */}
-        <div className="mt-6 rounded-lg px-4 py-3" style={{ background: tint(color, 0.07) }}>
-          <div className="text-[11px] font-semibold tracking-wider uppercase" style={{ color }}>
-            Bill To
+        {/* Bill to, and ship to when the goods go elsewhere */}
+        <div className="mt-6 flex rounded-lg px-4 py-3" style={{ background: tint(color, 0.07) }}>
+          <div className="min-w-0 flex-1">
+            <div className="text-[11px] font-semibold tracking-wider uppercase" style={{ color }}>
+              Bill To
+            </div>
+            <div className="mt-0.5 text-[15px] font-semibold">{v.customer.name}</div>
+            {v.customer.address && <div className="whitespace-pre-line text-slate-600">{v.customer.address}</div>}
+            {v.customer.phone && <div className="text-slate-600">Ph: {v.customer.phone}</div>}
+            {v.customer.gstin && <div className="font-medium">GSTIN: {v.customer.gstin}</div>}
+            {v.customer.state && <div className="text-slate-600">State: {v.customer.state}</div>}
           </div>
-          <div className="mt-0.5 text-[15px] font-semibold">{v.customer.name}</div>
-          {v.customer.address && <div className="whitespace-pre-line text-slate-600">{v.customer.address}</div>}
-          {v.customer.phone && <div className="text-slate-600">Ph: {v.customer.phone}</div>}
-          {v.customer.gstin && <div className="font-medium">GSTIN: {v.customer.gstin}</div>}
-          {v.customer.state && <div className="text-slate-600">State: {v.customer.state}</div>}
+          {v.ship && (
+            <div className="ml-6 min-w-0 flex-1 border-l pl-6" style={{ borderColor: tint(color, 0.25) }}>
+              <div className="text-[11px] font-semibold tracking-wider uppercase" style={{ color }}>
+                Ship To
+              </div>
+              <div className="mt-0.5 text-[15px] font-semibold">{v.ship.name}</div>
+              {v.ship.address && <div className="whitespace-pre-line text-slate-600">{v.ship.address}</div>}
+              {v.ship.state && <div className="text-slate-600">State: {v.ship.state}</div>}
+            </div>
+          )}
         </div>
 
         {/* Items */}

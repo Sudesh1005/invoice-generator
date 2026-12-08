@@ -1,6 +1,6 @@
 // What the invoice shows, worked out once and used by both the screen preview and the PDF.
 import { fmtDate } from './utils'
-import { businessState, customerState, stateLabel } from './gst'
+import { businessState, customerState, shipsElsewhere, stateLabel } from './gst'
 
 /** upi://pay link that opens GPay / PhonePe / Paytm with the amount filled in. */
 export function upiLink({ upiId, name, amount, note }) {
@@ -92,6 +92,15 @@ export function buildView(invoice, template, totals) {
       gstin: gst ? c.gstin?.trim() || '' : '',
       state: gst ? stateLabel(customerState(c)) : '',
     },
+    // Shown only when the goods go to a different address than the billing one.
+    ship:
+      shipsElsewhere(c) && (c.ship?.address?.trim() || c.ship?.name?.trim())
+        ? {
+            name: c.ship.name?.trim() || c.name?.trim() || '—',
+            address: tidy(c.ship.address),
+            state: gst ? stateLabel(c.ship.state || customerState(c)) : '',
+          }
+        : null,
     items: totals.items.filter((i) => i.name?.trim() || i.amount),
     lines,
     grandTotal: totals.grandTotal,

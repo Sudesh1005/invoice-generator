@@ -2,11 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Card, Field, PageTitle, Segmented, Switch } from '../components/ui'
 import Icon from '../components/Icon'
 import ProductPicker from '../components/ProductPicker'
+import CustomerPicker from '../components/CustomerPicker'
+import CustomerFields from '../components/CustomerFields'
+import { customerDetails, rememberCustomer } from '../lib/customers'
 import { useStore } from '../lib/store'
 import { useSync } from '../lib/sync'
 import { calcTotals, formatNumber, GST_RATES, newInvoice, newItem } from '../lib/invoice'
 import { addDays, money, r2 } from '../lib/utils'
-import { gstPlace, isValidGstin, stateFromGstin, stateLabel, STATES } from '../lib/gst'
+import { gstPlace, stateLabel } from '../lib/gst'
 import { ensureVersion, isOutdated, pruneVersions, templateFor } from '../lib/templateVersions'
 
 const DUE_OPTIONS = [
@@ -20,7 +23,8 @@ const DUE_OPTIONS = [
 export default function InvoiceForm({ initial, mode, go }) {
   const { data, update, toast, getData } = useStore()
   const sync = useSync()
-  const [inv, setInv] = useState(initial)
+  // Invoices made before Ship To existed get the empty shipping fields.
+  const [inv, setInv] = useState(() => ({ ...initial, customer: customerDetails(initial.customer) }))
   const [saving, setSaving] = useState(false)
   const done = useRef(false)
   const template = data.templates.find((t) => t.id === inv.templateId)
@@ -91,13 +95,15 @@ export default function InvoiceForm({ initial, mode, go }) {
       gstRate: String(prod.gstRate ?? item.gstRate),
     })
 
+  // Typing a saved customer's exact name fills the rest, if nothing else is filled in yet.
   const onCustomerName = (name) => {
     const cust = data.customers.find((c) => c.name.toLowerCase() === name.trim().toLowerCase())
     const c = inv.customer
-    if (cust && !c.phone && !c.address && !c.gstin)
-      setCustomer({ ...cust, name })
+    if (cust && !c.phone && !c.address && !c.gstin) setCustomer({ ...customerDetails(cust), name })
     else setCustomer({ name })
   }
+  // Picking a saved customer fills billing and shipping details.
+  const pickCustomer = (cust) => set({ customer: customerDetails(cust) })
 
   const setDue = (days) => set({ dueDate: days === '' ? '' : addDays(inv.date, Number(days)) })
 
@@ -192,18 +198,12 @@ export default function InvoiceForm({ initial, mode, go }) {
       }
       return [...m.values()]
     })
-    const cust = final.customer
-    if (cust.name.trim())
-      await update('customers', (list) => [
-        { ...cust, name: cust.name.trim() },
-        ...list.filter((c) => c.name.toLowerCase() !== cust.name.trim().toLowerCase()),
-      ])
+    if (final.customer.name.trim()) await update('customers', (list) => rememberCustomer(list, final.customer))
     if (mode === 'create') await update('draft', null)
     toast(isNew ? 'Invoice saved' : 'Invoice updated')
     go(`preview/${final.id}`)
   }
 
-  const custGstinState = stateFromGstin(inv.customer.gstin)
   const outdated = mode === 'edit' && isOutdated(data, inv)
 
   return (
@@ -296,77 +296,21 @@ export default function InvoiceForm({ initial, mode, go }) {
       )}
 
       {/* Customer */}
-      <Card title="Customer" subtitle="Who is this invoice for?">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Customer name">
-            <input
-              className="input"
-              list="customer-list"
-              placeholder="Type or pick a saved customer"
+      <Card title="Customer" subtitle="Bill to and ship to. Pick a saved customer or type a new one.">
+        <CustomerFields
+          value={inv.customer}
+          onChange={(customer) => set({ customer })}
+          showTax={gstOn}
+          nameInput={
+            <CustomerPicker
               value={inv.customer.name}
-              onChange={(e) => onCustomerName(e.target.value)}
+              customers={data.customers}
+              onChange={onCustomerName}
+              onPick={pickCustomer}
+              onManage={() => go('customers')}
             />
-            <datalist id="customer-list">
-              {data.customers.map((c) => (
-                <option key={c.name} value={c.name} />
-              ))}
-            </datalist>
-          </Field>
-          <Field label="Phone">
-            <input
-              className="input"
-              type="tel"
-              inputMode="tel"
-              value={inv.customer.phone}
-              onChange={(e) => setCustomer({ phone: e.target.value })}
-            />
-          </Field>
-          <Field label="Address" className="sm:col-span-2">
-            <textarea
-              rows={2}
-              className="input"
-              value={inv.customer.address}
-              onChange={(e) => setCustomer({ address: e.target.value })}
-            />
-          </Field>
-          {gstOn && (
-            <>
-              <Field
-                label="Customer GSTIN (optional)"
-                hint={
-                  inv.customer.gstin && !isValidGstin(inv.customer.gstin)
-                    ? '⚠ This does not look like a GSTIN (15 characters, e.g. 33ABCDE1234F1Z5).'
-                    : undefined
-                }
-              >
-                <input
-                  className="input uppercase"
-                  maxLength={15}
-                  value={inv.customer.gstin}
-                  onChange={(e) => setCustomer({ gstin: e.target.value.toUpperCase().trim() })}
-                />
-              </Field>
-              <Field
-                label="Customer state"
-                hint={custGstinState ? 'Taken from the GSTIN.' : 'Leave empty for a local customer (same state as you).'}
-              >
-                <select
-                  className="input"
-                  disabled={!!custGstinState}
-                  value={custGstinState || inv.customer.state || ''}
-                  onChange={(e) => setCustomer({ state: e.target.value })}
-                >
-                  <option value="">Same state as my business</option>
-                  {STATES.map(([code, name]) => (
-                    <option key={code} value={code}>
-                      {name} ({code})
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            </>
-          )}
-        </div>
+          }
+        />
       </Card>
 
       {/* GST */}

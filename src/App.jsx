@@ -9,6 +9,7 @@ import Templates from './pages/Templates'
 import TemplateEditor from './pages/TemplateEditor'
 import Settings from './pages/Settings'
 import Products from './pages/Products'
+import Customers from './pages/Customers'
 import Privacy from './pages/Privacy'
 import { useSync } from './lib/sync'
 import { ConnectScreen, SyncBadge } from './components/DriveUI'
@@ -26,7 +27,7 @@ const NAV = [
   ['templates', 'Templates', 'layout'],
   ['settings', 'Settings', 'sliders'],
 ]
-const NAV_OF = { preview: 'history', edit: 'history', template: 'templates' }
+const NAV_OF = { preview: 'history', edit: 'history', template: 'templates', customers: 'settings' }
 
 export default function App() {
   const { data } = useStore()
@@ -59,7 +60,7 @@ export default function App() {
     page = <Privacy go={go} />
   } else if (sync.needsChoice) {
     page = <ConnectScreen go={go} />
-  } else if (noTemplate && !['template', 'settings', 'products'].includes(route.name)) {
+  } else if (noTemplate && !['template', 'settings', 'products', 'customers'].includes(route.name)) {
     page = <Welcome go={go} />
   } else {
     switch (route.name) {
@@ -86,6 +87,9 @@ export default function App() {
         break
       case 'products':
         page = <Products />
+        break
+      case 'customers':
+        page = <Customers go={go} />
         break
       case 'settings':
         page = <Settings go={go} />

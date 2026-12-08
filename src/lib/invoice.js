@@ -1,4 +1,5 @@
 import { r2, today, uid } from './utils'
+import { emptyCustomer } from './customers'
 
 export const GST_RATES = [0, 3, 5, 12, 18, 28, 40]
 
@@ -26,7 +27,7 @@ export function newInvoice(data) {
     date: today(),
     dueDate: '',
     templateId: template?.id ?? null,
-    customer: { name: '', phone: '', address: '', gstin: '', state: '' },
+    customer: emptyCustomer(),
     items: [newItem(template)],
     gst: { enabled: !!template?.gstByDefault, type: 'intra' },
     placeOfSupply: '',

@@ -130,12 +130,19 @@ export default function Settings({ go }) {
         </p>
       </Card>
 
-      <Card title="Saved customers" subtitle="Products are managed in the Products tab.">
-        <SavedList
-          title="Customers"
-          items={data.customers.map((c) => c.name)}
-          onRemove={(name) => update('customers', (l) => l.filter((c) => c.name !== name))}
-        />
+      <Card>
+        <button className="flex w-full items-center gap-3 text-left" onClick={() => go('customers')}>
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-indigo-600">
+            <Icon name="users" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="font-semibold text-slate-900">Customers</div>
+            <div className="text-sm text-slate-500">
+              {data.customers.length} saved · billing and shipping addresses
+            </div>
+          </div>
+          <Icon name="chevron" className="h-5 w-5 -rotate-90 text-slate-400" />
+        </button>
       </Card>
 
       <Card title="Danger zone">
@@ -238,36 +245,5 @@ function StorageCard() {
         )}
       </div>
     </Card>
-  )
-}
-
-function SavedList({ title, items, onRemove }) {
-  const [open, setOpen] = useState(false)
-  return (
-    <div>
-      <button className="flex w-full items-center justify-between" onClick={() => setOpen((v) => !v)}>
-        <span className="text-sm font-medium text-slate-800">
-          {title} <span className="text-slate-400">({items.length})</span>
-        </span>
-        <span className="text-sm text-indigo-600">{open ? 'Hide' : 'Show'}</span>
-      </button>
-      {open && (
-        <ul className="mt-2 divide-y divide-slate-100">
-          {items.map((name) => (
-            <li key={name} className="flex items-center justify-between py-2 text-sm">
-              <span className="truncate">{name}</span>
-              <button
-                className="rounded p-1 text-slate-400 hover:text-rose-600"
-                onClick={() => onRemove(name)}
-                aria-label={`Remove ${name}`}
-              >
-                <Icon name="x" className="h-4 w-4" />
-              </button>
-            </li>
-          ))}
-          {!items.length && <li className="py-2 text-sm text-slate-500">Nothing saved yet.</li>}
-        </ul>
-      )}
-    </div>
   )
 }
