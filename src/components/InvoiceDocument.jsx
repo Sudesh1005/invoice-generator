@@ -79,7 +79,7 @@ const InvoiceDocument = forwardRef(function InvoiceDocument({ invoice, template,
             <div className="text-[11px] font-semibold tracking-wider uppercase" style={{ color }}>
               Customer
             </div>
-            <div className="mt-0.5 text-[15px] font-semibold">{v.customer.name}</div>
+            <div className="mt-0.5 mb-0.5 text-[15px] font-semibold">{v.customer.name}</div>
             {v.customer.phone && <div className="text-slate-600">Ph: {v.customer.phone}</div>}
             {v.customer.email && <div className="break-all text-slate-600">Email: {v.customer.email}</div>}
             {v.customer.gstin && <div className="font-medium">GSTIN: {v.customer.gstin}</div>}

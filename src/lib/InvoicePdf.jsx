@@ -115,7 +115,7 @@ export function InvoicePdf({ v, images, qrSize }) {
           >
             <View style={{ flex: 1 }}>
               <Text style={[s.label, { color }]}>Customer</Text>
-              <Text style={{ marginTop: px(2), fontSize: px(15), fontWeight: 600 }}>{v.customer.name}</Text>
+              <Text style={{ marginTop: px(2), marginBottom: px(2), fontSize: px(15), fontWeight: 600 }}>{v.customer.name}</Text>
               {v.customer.phone && <Text style={s.muted}>Ph: {v.customer.phone}</Text>}
               {v.customer.email && <Text style={s.muted}>Email: {v.customer.email}</Text>}
               {v.customer.gstin && <Text style={{ fontWeight: 500 }}>GSTIN: {v.customer.gstin}</Text>}
