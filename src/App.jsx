@@ -9,6 +9,9 @@ import Templates from './pages/Templates'
 import TemplateEditor from './pages/TemplateEditor'
 import Settings from './pages/Settings'
 import Products from './pages/Products'
+import Privacy from './pages/Privacy'
+import { useSync } from './lib/sync'
+import { ConnectScreen, SyncBadge } from './components/DriveUI'
 
 // Hash routes (#/create, #/preview/<id> …) so the phone's back button works.
 const parseRoute = () => {
@@ -27,6 +30,7 @@ const NAV_OF = { preview: 'history', edit: 'history', template: 'templates' }
 
 export default function App() {
   const { data } = useStore()
+  const sync = useSync()
   const [route, setRoute] = useState(parseRoute)
 
   useEffect(() => {
@@ -51,7 +55,11 @@ export default function App() {
   const noTemplate = data.templates.length === 0
 
   let page
-  if (noTemplate && !['template', 'settings', 'products'].includes(route.name)) {
+  if (route.name === 'privacy') {
+    page = <Privacy go={go} />
+  } else if (sync.needsChoice) {
+    page = <ConnectScreen go={go} />
+  } else if (noTemplate && !['template', 'settings', 'products'].includes(route.name)) {
     page = <Welcome go={go} />
   } else {
     switch (route.name) {
@@ -80,7 +88,7 @@ export default function App() {
         page = <Products />
         break
       case 'settings':
-        page = <Settings />
+        page = <Settings go={go} />
         break
       default:
         page = (
@@ -102,19 +110,22 @@ export default function App() {
             <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" className="h-8 w-8" />
             <span className="font-bold text-slate-900">Invoice Generator</span>
           </button>
-          <nav className="hidden gap-1 md:flex">
-            {NAV.map(([key, label, icon]) => (
-              <button
-                key={key}
-                onClick={() => go(key)}
-                className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium ${
-                  active === key ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-100'
-                }`}
-              >
-                <Icon name={icon} className="h-4 w-4" /> {label}
-              </button>
-            ))}
-          </nav>
+          <div className="flex items-center gap-2">
+            <nav className="hidden gap-1 md:flex">
+              {NAV.map(([key, label, icon]) => (
+                <button
+                  key={key}
+                  onClick={() => go(key)}
+                  className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium ${
+                    active === key ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  <Icon name={icon} className="h-4 w-4" /> {label}
+                </button>
+              ))}
+            </nav>
+            <SyncBadge go={go} />
+          </div>
         </div>
       </header>
 
@@ -126,23 +137,25 @@ export default function App() {
         {page}
       </main>
 
-      <nav
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white md:hidden"
-        style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
-      >
-        {NAV.map(([key, label, icon]) => (
-          <button
-            key={key}
-            onClick={() => go(key)}
-            className={`flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium ${
-              active === key ? 'text-indigo-600' : 'text-slate-500'
-            }`}
-          >
-            <Icon name={icon} className="h-6 w-6" />
-            {label}
-          </button>
-        ))}
-      </nav>
+      {!sync.needsChoice && (
+        <nav
+          className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white md:hidden"
+          style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+        >
+          {NAV.map(([key, label, icon]) => (
+            <button
+              key={key}
+              onClick={() => go(key)}
+              className={`flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium ${
+                active === key ? 'text-indigo-600' : 'text-slate-500'
+              }`}
+            >
+              <Icon name={icon} className="h-6 w-6" />
+              {label}
+            </button>
+          ))}
+        </nav>
+      )}
     </div>
   )
 }

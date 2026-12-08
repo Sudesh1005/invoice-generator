@@ -2,13 +2,16 @@ import { useEffect, useRef, useState } from 'react'
 import Icon from '../components/Icon'
 import { Card, Field, PageTitle } from '../components/ui'
 import { requestPersist, useStore } from '../lib/store'
+import { useSync } from '../lib/sync'
+import { DriveCard } from '../components/DriveUI'
 import { formatNumber } from '../lib/invoice'
 import { downloadBlob, formatBytes, sizeOf, today } from '../lib/utils'
 
 const BACKUP_KEYS = ['templates', 'templateVersions', 'invoices', 'products', 'customers', 'settings']
 
-export default function Settings() {
+export default function Settings({ go }) {
   const { data, update, replaceAll, toast } = useStore()
+  const sync = useSync()
   const { settings } = data
   const fileRef = useRef(null)
 
@@ -34,7 +37,8 @@ export default function Settings() {
         throw new Error('This is not an Invoice Generator backup file')
       const d = json.data
       const summary = `${d.templates?.length ?? 0} templates, ${d.invoices?.length ?? 0} invoices`
-      if (!confirm(`Restore ${summary}?\n\nThis REPLACES everything currently in the app.`)) return
+      const where = sync.connected ? ' on this phone and in Google Drive' : ' in the app'
+      if (!confirm(`Restore ${summary}?\n\nThis REPLACES everything currently${where}.`)) return
       await replaceAll({ ...d, draft: null })
       toast('Backup restored')
     } catch (err) {
@@ -43,7 +47,8 @@ export default function Settings() {
   }
 
   const clearAll = async () => {
-    if (!confirm('Delete ALL templates, invoices and products from this device?')) return
+    const where = sync.connected ? 'this phone AND your Google Drive' : 'this device'
+    if (!confirm(`Delete ALL templates, invoices and products from ${where}?`)) return
     if (!confirm('Are you sure? Download a backup first if you may need this data.')) return
     await replaceAll({})
     toast('All data deleted')
@@ -57,9 +62,19 @@ export default function Settings() {
     <div className="space-y-4">
       <PageTitle title="Settings" />
 
+      <DriveCard go={go} />
+
       <StorageCard />
 
-      <Card title="Backup & restore" subtitle="Your data lives only on this device. Keep a backup file safe.">
+      <Card
+        title="Backup file"
+        subtitle={
+          sync.connected
+            ? 'Google Drive saves your data automatically. A file backup is an extra copy you keep yourself.'
+            : 'Your data lives only on this device. Keep a backup file safe.'
+        }
+      >
+        {!sync.connected && (
         <div
           className={`mb-4 rounded-lg p-3 text-sm ${
             daysSinceBackup == null || daysSinceBackup > 7
@@ -73,6 +88,7 @@ export default function Settings() {
               ? 'Last backup: today.'
               : `Last backup: ${daysSinceBackup} day${daysSinceBackup === 1 ? '' : 's'} ago.`}
         </div>
+        )}
         <div className="grid grid-cols-2 gap-2">
           <button className="btn-primary py-3" onClick={backup}>
             <Icon name="download" /> Backup

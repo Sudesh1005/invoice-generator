@@ -3,7 +3,8 @@ import { Card, Field, PageTitle, Segmented, Switch } from '../components/ui'
 import Icon from '../components/Icon'
 import ProductPicker from '../components/ProductPicker'
 import { useStore } from '../lib/store'
-import { calcTotals, GST_RATES, newInvoice, newItem } from '../lib/invoice'
+import { useSync } from '../lib/sync'
+import { calcTotals, formatNumber, GST_RATES, newInvoice, newItem } from '../lib/invoice'
 import { addDays, money, r2 } from '../lib/utils'
 import { gstPlace, isValidGstin, stateFromGstin, stateLabel, STATES } from '../lib/gst'
 import { ensureVersion, isOutdated, pruneVersions, templateFor } from '../lib/templateVersions'
@@ -17,8 +18,10 @@ const DUE_OPTIONS = [
 ]
 
 export default function InvoiceForm({ initial, mode, go }) {
-  const { data, update, toast } = useStore()
+  const { data, update, toast, getData } = useStore()
+  const sync = useSync()
   const [inv, setInv] = useState(initial)
+  const [saving, setSaving] = useState(false)
   const done = useRef(false)
   const template = data.templates.find((t) => t.id === inv.templateId)
   // Business details this invoice prints: its saved copy when editing, else the template now.
@@ -104,6 +107,16 @@ export default function InvoiceForm({ initial, mode, go }) {
   }
 
   const generate = async () => {
+    if (saving) return
+    setSaving(true)
+    try {
+      await save()
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const save = async () => {
     if (!business) return toast('Please choose a template first', 'error')
     if (!inv.number.trim()) return toast('Invoice number is empty', 'error')
     const items = inv.items.filter((i) => i.name.trim())
@@ -112,9 +125,20 @@ export default function InvoiceForm({ initial, mode, go }) {
       return toast('Pcs must be more than 0', 'error')
     if (inv.items.some((i) => !i.name.trim() && Number(i.price)))
       return toast('A product row has a price but no name', 'error')
+    // Another phone on the same Google account may have used this number: get the latest first.
+    await sync.freshen()
+    const data = getData() // the latest, including what just came from Drive
+    let number = inv.number.trim()
     const isNew = !data.invoices.some((x) => x.id === inv.id)
-    const clash = data.invoices.some((x) => x.id !== inv.id && x.number.trim() === inv.number.trim())
-    if (clash && !confirm(`Invoice number ${inv.number} is already used. Save anyway?`)) return
+    const used = (n) => data.invoices.some((x) => x.id !== inv.id && x.number.trim() === n)
+    if (used(number)) {
+      let n = Number(data.settings.nextNumber) || 1
+      while (used(formatNumber({ ...data.settings, nextNumber: n }))) n++
+      const next = formatNumber({ ...data.settings, nextNumber: n })
+      if (isNew && mode === 'create' && confirm(`Invoice number ${number} is already used. Use ${next} instead?`))
+        number = next
+      else if (!confirm(`Invoice number ${number} is already used. Save anyway?`)) return
+    }
 
     const clean = items.map(({ _auto, ...rest }) => rest) // eslint-disable-line no-unused-vars -- older drafts may carry _auto
     // Keep the business details as they are now with this invoice, so later template edits
@@ -127,7 +151,7 @@ export default function InvoiceForm({ initial, mode, go }) {
       ...inv,
       templateVersionId: vid,
       placeOfSupply: inv.gst.enabled ? inv.placeOfSupply || '' : '',
-      number: inv.number.trim(),
+      number,
       items: clean,
       createdAt: inv.createdAt || Date.now(),
       updatedAt: Date.now(),
@@ -138,7 +162,14 @@ export default function InvoiceForm({ initial, mode, go }) {
     const invoices = isNew ? [final, ...data.invoices] : data.invoices.map((x) => (x.id === final.id ? final : x))
     await update('templateVersions', pruneVersions(versions, invoices))
     await update('invoices', invoices)
-    if (isNew) await update('settings', (s) => ({ ...s, nextNumber: (Number(s.nextNumber) || 0) + 1 }))
+    // The next invoice gets the number after this one (or after the counter, if this one is lower).
+    if (isNew)
+      await update('settings', (s) => {
+        const prefix = String(s.prefix || '')
+        const n = number.startsWith(prefix) ? parseInt(number.slice(prefix.length), 10) : NaN
+        const cur = Number(s.nextNumber) || 0
+        return { ...s, nextNumber: n >= cur ? n + 1 : cur + 1 }
+      })
     // New product names are added to the Products list. Saved products keep the price set
     // in the Products tab; they only count one more use, so the most used ones list first.
     await update('products', (list) => {
@@ -581,8 +612,8 @@ export default function InvoiceForm({ initial, mode, go }) {
             <div className="text-xs text-slate-400">Grand total</div>
             <div className="text-lg font-bold">{money(totals.grandTotal)}</div>
           </div>
-          <button type="button" onClick={generate} className="btn-primary px-5 py-3 text-base">
-            <Icon name="check" /> {mode === 'edit' ? 'Save & View' : 'Generate Invoice'}
+          <button type="button" onClick={generate} disabled={saving} className="btn-primary px-5 py-3 text-base">
+            <Icon name="check" /> {saving ? 'Saving…' : mode === 'edit' ? 'Save & View' : 'Generate Invoice'}
           </button>
         </div>
       </div>

@@ -9,7 +9,7 @@ import { invoicePdfBlob } from '../lib/pdf'
 import { pruneVersions, templateFor } from '../lib/templateVersions'
 
 export default function Preview({ id, go }) {
-  const { data, update, toast } = useStore()
+  const { data, update, toast, getData } = useStore()
   const invoice = data.invoices.find((x) => x.id === id)
   const template = templateFor(data, invoice)
   const totals = useMemo(() => (invoice ? calcTotals(invoice) : null), [invoice])
@@ -75,9 +75,8 @@ export default function Preview({ id, go }) {
 
   const remove = () => {
     if (!confirm(`Delete invoice ${invoice.number}? This cannot be undone.`)) return
-    const invoices = data.invoices.filter((x) => x.id !== invoice.id)
-    update('invoices', invoices)
-    update('templateVersions', (v) => pruneVersions(v, invoices))
+    update('invoices', (list) => list.filter((x) => x.id !== invoice.id))
+    update('templateVersions', (v) => pruneVersions(v, getData().invoices))
     toast('Invoice deleted')
     go('history')
   }
