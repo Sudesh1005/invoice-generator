@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import QRCode from 'qrcode'
 import Icon from './Icon'
-import { imageToDataUrl } from '../lib/utils'
+import { imageToDataUrl, trimToSquare } from '../lib/utils'
 
 export function Field({ label, hint, children, className = '' }) {
   return (
@@ -125,7 +125,8 @@ export function QRImage({ text, size = 110 }) {
   const [src, setSrc] = useState(null)
   useEffect(() => {
     let alive = true
-    QRCode.toDataURL(text, { margin: 1, width: size * 3, errorCorrectionLevel: 'M' })
+    // No margin: the code fills its box (the white page around it is enough to scan).
+    QRCode.toDataURL(text, { margin: 0, width: Math.round(size * 3), errorCorrectionLevel: 'M' })
       .then((url) => alive && setSrc(url))
       .catch(() => alive && setSrc(null))
     return () => {
@@ -134,6 +135,20 @@ export function QRImage({ text, size = 110 }) {
   }, [text, size])
   if (!src) return <div style={{ width: size, height: size }} />
   return <img src={src} alt="QR code" style={{ width: size, height: size }} />
+}
+
+/** An uploaded QR with its border trimmed so it fills the box. */
+export function TrimmedQR({ src, size }) {
+  const [shown, setShown] = useState(src)
+  useEffect(() => {
+    let alive = true
+    setShown(src)
+    trimToSquare(src).then((s) => alive && setShown(s))
+    return () => {
+      alive = false
+    }
+  }, [src])
+  return <img src={shown} alt="QR code" style={{ width: size, height: size, objectFit: 'contain' }} />
 }
 
 export function ImageInput({ label, hint, value, onChange, maxSize = 400, onError }) {

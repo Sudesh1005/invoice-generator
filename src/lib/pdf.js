@@ -3,6 +3,7 @@ import { createElement } from 'react'
 import QRCode from 'qrcode'
 import { buildView } from './invoiceView'
 import { fontReady, qrSize } from './footerLayout'
+import { trimToSquare } from './utils'
 
 /**
  * PDFs accept only PNG/JPEG, and saved images are WebP.
@@ -39,8 +40,8 @@ export async function invoicePdfBlob(invoice, template, totals) {
   const v = buildView(invoice, template, totals)
   const qrSrc =
     v.qr?.kind === 'upi'
-      ? await QRCode.toDataURL(v.qr.text, { margin: 1, width: 400, errorCorrectionLevel: 'M' })
-      : v.qr?.src
+      ? await QRCode.toDataURL(v.qr.text, { margin: 0, width: 400, errorCorrectionLevel: 'M' })
+      : await trimToSquare(v.qr?.src) // uploaded QR: border trimmed, like on screen
   const [logo, signature, qr] = await Promise.all([
     // Same limits as the screen: logo up to 150×80px, signature 160×56px.
     toPng(v.t.logo, pt(150), pt(80)),

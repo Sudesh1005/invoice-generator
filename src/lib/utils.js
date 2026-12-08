@@ -131,3 +131,60 @@ export function imageToDataUrl(file, maxSize = 400) {
     img.src = url
   })
 }
+
+// ---------- QR images ----------
+const trimCache = new Map()
+
+/**
+ * Cut the white / transparent border off an image and centre it on a white square,
+ * so an uploaded QR fills its box edge to edge. Never crops into the code itself.
+ * Returns a PNG data URL (the original if it cannot be read).
+ */
+export function trimToSquare(src) {
+  if (!src) return Promise.resolve(src)
+  if (trimCache.has(src)) return trimCache.get(src)
+  const job = new Promise((resolve) => {
+    const img = new Image()
+    img.onload = () => {
+      const w = img.naturalWidth
+      const h = img.naturalHeight
+      const c = document.createElement('canvas')
+      c.width = w
+      c.height = h
+      const g = c.getContext('2d', { willReadFrequently: true })
+      g.drawImage(img, 0, 0)
+      const px = g.getImageData(0, 0, w, h).data
+      // Border = see-through or near-white (JPEG noise included).
+      const ink = (i) => px[i + 3] > 16 && (px[i] < 235 || px[i + 1] < 235 || px[i + 2] < 235)
+      let top = h
+      let left = w
+      let right = -1
+      let bottom = -1
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++)
+          if (ink((y * w + x) * 4)) {
+            if (y < top) top = y
+            if (y > bottom) bottom = y
+            if (x < left) left = x
+            if (x > right) right = x
+          }
+      if (right < 0) return resolve(src) // blank image: leave as is
+      const cw = right - left + 1
+      const ch = bottom - top + 1
+      const side = Math.max(cw, ch)
+      const out = document.createElement('canvas')
+      out.width = side
+      out.height = side
+      const o = out.getContext('2d')
+      o.fillStyle = '#ffffff'
+      o.fillRect(0, 0, side, side)
+      o.imageSmoothingEnabled = false
+      o.drawImage(c, left, top, cw, ch, Math.floor((side - cw) / 2), Math.floor((side - ch) / 2), cw, ch)
+      resolve(out.toDataURL('image/png'))
+    }
+    img.onerror = () => resolve(src)
+    img.src = src
+  })
+  trimCache.set(src, job)
+  return job
+}

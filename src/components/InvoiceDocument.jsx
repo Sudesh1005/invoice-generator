@@ -1,5 +1,5 @@
 import { forwardRef } from 'react'
-import { QRImage } from './ui'
+import { QRImage, TrimmedQR } from './ui'
 import { amountInWords, num } from '../lib/utils'
 import { buildView, tint } from '../lib/invoiceView'
 import { FOOTER, useQrSize } from '../lib/footerLayout'
@@ -163,7 +163,7 @@ const InvoiceDocument = forwardRef(function InvoiceDocument({ invoice, template,
                         {v.qr.kind === 'upi' ? (
                           <QRImage text={v.qr.text} size={qr} />
                         ) : (
-                          <img src={v.qr.src} alt="QR" style={{ width: qr, height: qr, objectFit: 'contain' }} />
+                          <TrimmedQR src={v.qr.src} size={qr} />
                         )}
                       </div>
                     )}

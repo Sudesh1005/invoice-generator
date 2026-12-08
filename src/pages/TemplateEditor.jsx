@@ -4,7 +4,7 @@ import Icon from '../components/Icon'
 import { Card, Field, ImageInput, PageTitle, Scaled, Segmented, Switch } from '../components/ui'
 import { requestPersist, useStore } from '../lib/store'
 import { calcTotals, SAMPLE_INVOICE } from '../lib/invoice'
-import { uid } from '../lib/utils'
+import { trimToSquare, uid } from '../lib/utils'
 import { isValidGstin, stateFromGstin, STATES } from '../lib/gst'
 
 const COLORS = ['#4f46e5', '#0f766e', '#2563eb', '#b91c1c', '#c2410c', '#7c3aed', '#be185d', '#1e293b']
@@ -196,9 +196,9 @@ export default function TemplateEditor({ id, go }) {
           {t.qrMode === 'image' && (
             <ImageInput
               label="QR image"
-              hint="Upload your shop's printed QR. The amount is not included."
+              hint="Upload just the QR code (crop away logos and text). White borders are removed automatically. The amount is not included."
               value={t.qrImage}
-              onChange={(qrImage) => set({ qrImage })}
+              onChange={async (qrImage) => set({ qrImage: qrImage && (await trimToSquare(qrImage)) })}
               maxSize={600}
               onError={onError}
             />
