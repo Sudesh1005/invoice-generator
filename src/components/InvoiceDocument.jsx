@@ -36,7 +36,7 @@ const InvoiceDocument = forwardRef(function InvoiceDocument({ invoice, template,
         lineHeight: 1.45,
       }}
     >
-      <div className="flex flex-1 flex-col px-10 pt-10 pb-8">
+      <div className="flex flex-1 flex-col px-10 pt-6 pb-5">
         {/* Header */}
         <div className="flex items-start justify-between gap-6">
           <div className="flex min-w-0 items-start gap-4">

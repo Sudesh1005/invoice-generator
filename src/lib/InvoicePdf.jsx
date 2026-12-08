@@ -41,8 +41,8 @@ const s = StyleSheet.create({
   page: {
     fontFamily: ['Noto Sans', 'Noto Sans Tamil'],
     // Every page gets the same margins, so page 2 onward doesn't start at the edge.
-    paddingTop: px(40),
-    paddingBottom: px(32),
+    paddingTop: px(24),
+    paddingBottom: px(20),
     fontSize: px(13),
     color: C.text,
     lineHeight: 1.45,
