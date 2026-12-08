@@ -44,7 +44,7 @@ export default function Customers({ go }) {
     <div className="space-y-4">
       <PageTitle
         title="Customers"
-        subtitle="Save billing and shipping details once, then pick them on any invoice."
+        subtitle="Save customer details and delivery addresses once, then pick them on any invoice."
         action={
           !form && (
             <button className="btn-primary" onClick={openAdd}>
@@ -84,7 +84,7 @@ export default function Customers({ go }) {
         <Empty
           icon="users"
           title="No customers yet"
-          text="Add the customers you bill often. On an invoice, pick them from a list and their billing and shipping details are filled in."
+          text="Add the customers you bill often. On an invoice, pick them from a list and their details and delivery address are filled in."
           action={
             <button className="btn-primary" onClick={openAdd}>
               <Icon name="plus" className="h-4 w-4" /> Add customer
@@ -113,8 +113,7 @@ export default function Customers({ go }) {
                     <div className="truncate text-xs text-slate-500">
                       {[
                         customerHint(c),
-                        c.shipSame === false && 'ships elsewhere',
-                        c.uses && `${c.uses} invoice${c.uses === 1 ? '' : 's'}`,
+                                                c.uses && `${c.uses} invoice${c.uses === 1 ? '' : 's'}`,
                       ]
                         .filter(Boolean)
                         .join(' · ')}

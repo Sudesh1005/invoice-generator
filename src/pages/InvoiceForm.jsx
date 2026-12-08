@@ -23,7 +23,7 @@ const DUE_OPTIONS = [
 export default function InvoiceForm({ initial, mode, go }) {
   const { data, update, toast, getData } = useStore()
   const sync = useSync()
-  // Invoices made before Ship To existed get the empty shipping fields.
+  // Older invoices get the current customer fields (email, delivery address).
   const [inv, setInv] = useState(() => ({ ...initial, customer: customerDetails(initial.customer) }))
   const [saving, setSaving] = useState(false)
   const done = useRef(false)
@@ -102,7 +102,7 @@ export default function InvoiceForm({ initial, mode, go }) {
     if (cust && !c.phone && !c.address && !c.gstin) setCustomer({ ...customerDetails(cust), name })
     else setCustomer({ name })
   }
-  // Picking a saved customer fills billing and shipping details.
+  // Picking a saved customer fills their details and delivery address.
   const pickCustomer = (cust) => set({ customer: customerDetails(cust) })
 
   const setDue = (days) => set({ dueDate: days === '' ? '' : addDays(inv.date, Number(days)) })
@@ -131,6 +131,14 @@ export default function InvoiceForm({ initial, mode, go }) {
       return toast('Pcs must be more than 0', 'error')
     if (inv.items.some((i) => !i.name.trim() && Number(i.price)))
       return toast('A product row has a price but no name', 'error')
+    // A GST invoice to a registered buyer must carry their address.
+    if (
+      inv.gst.enabled &&
+      inv.customer.gstin.trim() &&
+      !inv.customer.address.trim() &&
+      !confirm('This customer has a GSTIN but no address. GST invoices for registered buyers need an address. Save anyway?')
+    )
+      return
     // Another phone on the same Google account may have used this number: get the latest first.
     await sync.freshen()
     const data = getData() // the latest, including what just came from Drive
@@ -296,7 +304,7 @@ export default function InvoiceForm({ initial, mode, go }) {
       )}
 
       {/* Customer */}
-      <Card title="Customer" subtitle="Bill to and ship to. Pick a saved customer or type a new one.">
+      <Card title="Customer" subtitle="Pick a saved customer or type a new one.">
         <CustomerFields
           value={inv.customer}
           onChange={(customer) => set({ customer })}

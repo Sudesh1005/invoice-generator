@@ -1,6 +1,7 @@
 // What the invoice shows, worked out once and used by both the screen preview and the PDF.
 import { fmtDate } from './utils'
-import { businessState, customerState, shipsElsewhere, stateLabel } from './gst'
+import { businessState, customerState, stateLabel } from './gst'
+import { customerDetails } from './customers'
 
 /** upi://pay link that opens GPay / PhonePe / Paytm with the amount filled in. */
 export function upiLink({ upiId, name, amount, note }) {
@@ -23,7 +24,7 @@ export const tidy = (s) =>
 export function buildView(invoice, template, totals) {
   const t = template || {}
   const bank = t.bank || {}
-  const c = invoice.customer || {}
+  const c = customerDetails(invoice.customer)
   const gst = totals.gstOn
 
   const qr =
@@ -85,22 +86,16 @@ export function buildView(invoice, template, totals) {
       .filter(Boolean)
       .join('   |   '),
     meta,
+    // CUSTOMER block: who the invoice is for.
     customer: {
-      name: c.name?.trim() || '—',
-      address: tidy(c.address),
-      phone: c.phone?.trim() || '',
-      gstin: gst ? c.gstin?.trim() || '' : '',
+      name: c.name.trim() || '—',
+      phone: c.phone.trim(),
+      email: c.email.trim(),
+      gstin: gst ? c.gstin.trim() : '',
       state: gst ? stateLabel(customerState(c)) : '',
     },
-    // Shown only when the goods go to a different address than the billing one.
-    ship:
-      shipsElsewhere(c) && (c.ship?.address?.trim() || c.ship?.name?.trim())
-        ? {
-            name: c.ship.name?.trim() || c.name?.trim() || '—',
-            address: tidy(c.ship.address),
-            state: gst ? stateLabel(c.ship.state || customerState(c)) : '',
-          }
-        : null,
+    // DELIVERY ADDRESS block, always shown.
+    delivery: tidy(c.address) || '—',
     items: totals.items.filter((i) => i.name?.trim() || i.amount),
     lines,
     grandTotal: totals.grandTotal,

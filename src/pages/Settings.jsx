@@ -138,7 +138,7 @@ export default function Settings({ go }) {
           <div className="min-w-0 flex-1">
             <div className="font-semibold text-slate-900">Customers</div>
             <div className="text-sm text-slate-500">
-              {data.customers.length} saved · billing and shipping addresses
+              {data.customers.length} saved · details and delivery addresses
             </div>
           </div>
           <Icon name="chevron" className="h-5 w-5 -rotate-90 text-slate-400" />

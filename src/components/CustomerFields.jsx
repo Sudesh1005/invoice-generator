@@ -1,37 +1,23 @@
 import { Field } from './ui'
 import { isValidGstin, stateFromGstin, STATES } from '../lib/gst'
 
-function StateSelect({ value, onChange, disabled, emptyLabel, label }) {
-  return (
-    <select
-      className="input"
-      disabled={disabled}
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      aria-label={label}
-    >
-      <option value="">{emptyLabel}</option>
-      {STATES.map(([code, name]) => (
-        <option key={code} value={code}>
-          {name} ({code})
-        </option>
-      ))}
-    </select>
-  )
-}
+const Heading = ({ children }) => (
+  <div className="text-xs font-semibold tracking-wide text-slate-500 uppercase sm:col-span-2">{children}</div>
+)
 
 /**
- * Billing and shipping details of a customer, used on the invoice form and the Customers page.
+ * Customer details (name, phone, email, GST) and the delivery address.
+ * Used on the invoice form and the Customers page.
  * nameInput: the box for the name (a picker on the invoice form).
- * showTax: show GSTIN and states (on the invoice form only when GST is on).
+ * showTax: show GSTIN and state (on the invoice form only when GST is on).
  */
 export default function CustomerFields({ value: c, onChange, nameInput, showTax = true }) {
   const set = (patch) => onChange({ ...c, ...patch })
-  const setShip = (patch) => onChange({ ...c, ship: { ...c.ship, ...patch } })
   const gstinState = stateFromGstin(c.gstin)
 
   return (
     <div className="grid gap-3 sm:grid-cols-2">
+      <Heading>Customer</Heading>
       <Field label="Customer name">{nameInput}</Field>
       <Field label="Phone">
         <input
@@ -42,8 +28,15 @@ export default function CustomerFields({ value: c, onChange, nameInput, showTax 
           onChange={(e) => set({ phone: e.target.value })}
         />
       </Field>
-      <Field label="Billing address" className="sm:col-span-2">
-        <textarea rows={2} className="input" value={c.address} onChange={(e) => set({ address: e.target.value })} />
+      <Field label="Email" className="sm:col-span-2">
+        <input
+          className="input"
+          type="email"
+          inputMode="email"
+          autoComplete="off"
+          value={c.email}
+          onChange={(e) => set({ email: e.target.value.trim() })}
+        />
       </Field>
       {showTax && (
         <>
@@ -66,60 +59,35 @@ export default function CustomerFields({ value: c, onChange, nameInput, showTax 
             label="Customer state"
             hint={gstinState ? 'Taken from the GSTIN.' : 'Leave empty for a local customer (same state as you).'}
           >
-            <StateSelect
-              label="Customer state"
+            <select
+              className="input"
               disabled={!!gstinState}
               value={gstinState || c.state || ''}
-              onChange={(state) => set({ state })}
-              emptyLabel="Same state as my business"
-            />
+              onChange={(e) => set({ state: e.target.value })}
+            >
+              <option value="">Same state as my business</option>
+              {STATES.map(([code, name]) => (
+                <option key={code} value={code}>
+                  {name} ({code})
+                </option>
+              ))}
+            </select>
           </Field>
         </>
       )}
 
-      <label className="flex cursor-pointer items-center gap-3 rounded-lg bg-slate-50 p-3 sm:col-span-2">
-        <input
-          type="checkbox"
-          className="h-5 w-5 accent-indigo-600"
-          checked={c.shipSame}
-          onChange={(e) => set({ shipSame: e.target.checked })}
+      <div className="mt-1 sm:col-span-2">
+        <Heading>Delivery address</Heading>
+      </div>
+      <Field label="Delivery address" className="sm:col-span-2">
+        <textarea
+          rows={3}
+          className="input"
+          placeholder={'Door no, street\nArea, city - PIN'}
+          value={c.address}
+          onChange={(e) => set({ address: e.target.value })}
         />
-        <span>
-          <span className="block text-sm font-medium text-slate-800">Ship to the billing address</span>
-          <span className="block text-xs text-slate-500">Untick to add a different shipping address.</span>
-        </span>
-      </label>
-
-      {!c.shipSame && (
-        <>
-          <Field label="Ship to name" hint="Leave empty to use the customer name.">
-            <input
-              className="input"
-              placeholder={c.name || 'Customer name'}
-              value={c.ship.name}
-              onChange={(e) => setShip({ name: e.target.value })}
-            />
-          </Field>
-          {showTax && (
-            <Field label="Ship to state" hint="GST follows the state the goods go to.">
-              <StateSelect
-                label="Ship to state"
-                value={c.ship.state}
-                onChange={(state) => setShip({ state })}
-                emptyLabel="Same as the customer state"
-              />
-            </Field>
-          )}
-          <Field label="Shipping address" className="sm:col-span-2">
-            <textarea
-              rows={2}
-              className="input"
-              value={c.ship.address}
-              onChange={(e) => setShip({ address: e.target.value })}
-            />
-          </Field>
-        </>
-      )}
+      </Field>
     </div>
   )
 }

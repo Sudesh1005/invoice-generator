@@ -64,22 +64,14 @@ export const businessState = (template) => stateFromGstin(template?.gstin) || te
 /** Customer's state: from their GSTIN, else the state picked on the invoice. */
 export const customerState = (customer) => stateFromGstin(customer?.gstin) || customer?.state || ''
 
-/** True when the goods go to a different address than the billing one. */
-export const shipsElsewhere = (customer) => customer?.shipSame === false
-
-/** Where the goods go: the ship-to state when shipping elsewhere, else the customer's state. */
-export const supplyState = (customer) =>
-  (shipsElsewhere(customer) && customer.ship?.state) || customerState(customer)
-
 /**
  * Place of supply and GST type, worked out from the two states.
- * Goods shipped to another address are supplied where they are shipped.
  * A customer with no state is treated as local (same state as the business).
  * type is null when the business state is unknown: the user then picks it.
  */
 export function gstPlace(template, customer) {
   const from = businessState(template)
-  const to = supplyState(customer) || from
+  const to = customerState(customer) || from
   if (!from) return { place: to, type: null }
   return { place: to, type: to === from ? 'intra' : 'inter' }
 }

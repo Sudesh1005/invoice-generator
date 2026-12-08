@@ -95,7 +95,7 @@ export function InvoicePdf({ v, images, qrSize }) {
             </View>
           </View>
 
-          {/* Bill to, and ship to when the goods go elsewhere */}
+          {/* Customer, and where to deliver */}
           <View
             style={{
               marginTop: px(24),
@@ -107,29 +107,25 @@ export function InvoicePdf({ v, images, qrSize }) {
             }}
           >
             <View style={{ flex: 1 }}>
-              <Text style={[s.label, { color }]}>Bill To</Text>
+              <Text style={[s.label, { color }]}>Customer</Text>
               <Text style={{ marginTop: px(2), fontSize: px(15), fontWeight: 600 }}>{v.customer.name}</Text>
-              {v.customer.address && <Text style={s.muted}>{v.customer.address}</Text>}
               {v.customer.phone && <Text style={s.muted}>Ph: {v.customer.phone}</Text>}
+              {v.customer.email && <Text style={s.muted}>Email: {v.customer.email}</Text>}
               {v.customer.gstin && <Text style={{ fontWeight: 500 }}>GSTIN: {v.customer.gstin}</Text>}
               {v.customer.state && <Text style={s.muted}>State: {v.customer.state}</Text>}
             </View>
-            {v.ship && (
-              <View
-                style={{
-                  flex: 1,
-                  marginLeft: px(24),
-                  paddingLeft: px(24),
-                  borderLeftWidth: px(1),
-                  borderLeftColor: tint(color, 0.25),
-                }}
-              >
-                <Text style={[s.label, { color }]}>Ship To</Text>
-                <Text style={{ marginTop: px(2), fontSize: px(15), fontWeight: 600 }}>{v.ship.name}</Text>
-                {v.ship.address && <Text style={s.muted}>{v.ship.address}</Text>}
-                {v.ship.state && <Text style={s.muted}>State: {v.ship.state}</Text>}
-              </View>
-            )}
+            <View
+              style={{
+                flex: 1,
+                marginLeft: px(24),
+                paddingLeft: px(24),
+                borderLeftWidth: px(1),
+                borderLeftColor: tint(color, 0.25),
+              }}
+            >
+              <Text style={[s.label, { color }]}>Delivery Address</Text>
+              <Text style={{ marginTop: px(2), color: '#334155' }}>{v.delivery}</Text>
+            </View>
           </View>
 
           {/* Items */}

@@ -4,7 +4,7 @@ import { customerHint, findCustomers } from '../lib/customers'
 
 /**
  * Customer name box with a dropdown of saved customers (search by name, phone or GSTIN).
- * Pick one to fill the billing and shipping details, or just type a new name.
+ * Pick one to fill their details and delivery address, or just type a new name.
  */
 export default function CustomerPicker({ value, customers, onChange, onPick, onManage }) {
   const [open, setOpen] = useState(false)
