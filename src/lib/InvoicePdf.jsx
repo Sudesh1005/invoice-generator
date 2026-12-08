@@ -56,7 +56,7 @@ const s = StyleSheet.create({
   cell: { paddingHorizontal: px(12), paddingVertical: px(10) },
 })
 
-const COLS = { idx: px(36), hsn: px(80), qty: px(60), rate: px(105), gst: px(62), amount: px(120) }
+const COLS = { idx: px(36), hsn: px(80), qty: px(90), rate: px(105), gst: px(62), amount: px(120) }
 
 export function InvoicePdf({ v, images, qrSize }) {
   const { color, gst } = v
@@ -66,7 +66,7 @@ export function InvoicePdf({ v, images, qrSize }) {
   const cols = [COLS.idx, null, gst && COLS.hsn, COLS.qty, COLS.rate, gst && COLS.gst, COLS.amount].filter((w) => w !== false)
   const sep = (idx, lineColor = C.line2) =>
     idx < cols.length - 1 ? { borderRightWidth: px(1), borderRightColor: lineColor } : {}
-  const heads = [['#'], ['Item'], gst && ['HSN/SAC'], ['Pcs', right], ['Rate', right], gst && ['GST', right], ['Amount', right]].filter(Boolean)
+  const heads = [['#'], ['Item'], gst && ['HSN/SAC'], ['Qty', right], ['Rate', right], gst && ['GST', right], ['Amount', right]].filter(Boolean)
 
   return (
     <Document title={`Invoice ${v.meta[0][1]}`} author={v.businessName} creator="Invoice Generator" producer="Invoice Generator">
@@ -170,7 +170,7 @@ export function InvoicePdf({ v, images, qrSize }) {
                 [idx + 1, { color: C.faint }],
                 [i.name, { fontWeight: 500 }],
                 gst && [i.hsn, s.muted],
-                [Number(i.qty) || 0, right],
+                [i.qtyText, right],
                 [num(i.price), right],
                 gst && [`${Number(i.gstRate) || 0}%`, right],
                 [num(i.amount), [right, { fontWeight: 500 }]],

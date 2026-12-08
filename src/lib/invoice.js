@@ -3,12 +3,20 @@ import { emptyCustomer } from './customers'
 
 export const GST_RATES = [0, 3, 5, 12, 18, 28, 40]
 
+// Units offered in the pick list; any other unit can be typed.
+export const UNITS = ['Pcs', 'Nos', 'Kg', 'g', 'Litre', 'ml', 'Box', 'Pack', 'Bag', 'Dozen', 'Metre', 'Hour', 'Day']
+export const DEFAULT_UNIT = 'Pcs'
+export const MAX_UNIT_LENGTH = 10
+/** The unit of an item or product; older ones without a unit count as "Pcs". */
+export const unitOf = (x) => String(x?.unit ?? '').trim() || DEFAULT_UNIT
+
 export function newItem(template) {
   return {
     id: uid(),
     name: '',
     hsn: '',
     qty: '1',
+    unit: DEFAULT_UNIT,
     price: '',
     gstRate: String(template?.defaultGstRate ?? 18),
   }

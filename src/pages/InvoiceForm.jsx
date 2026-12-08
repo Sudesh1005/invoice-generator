@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Card, Field, PageTitle, Segmented, Switch } from '../components/ui'
 import Icon from '../components/Icon'
 import ProductPicker from '../components/ProductPicker'
+import UnitPicker from '../components/UnitPicker'
 import CustomerPicker from '../components/CustomerPicker'
 import CustomerFields from '../components/CustomerFields'
 import { customerDetails, rememberCustomer } from '../lib/customers'
@@ -14,6 +15,8 @@ import {
   fyReset,
   GST_RATES,
   kindOf,
+  DEFAULT_UNIT,
+  unitOf,
   listOf,
   newInvoice,
   newItem,
@@ -22,6 +25,7 @@ import {
 } from '../lib/invoice'
 import { addDays, money, r2 } from '../lib/utils'
 import { gstPlace, stateLabel } from '../lib/gst'
+import { taxLines } from '../lib/invoiceView'
 import { ensureVersion, isOutdated, pruneVersions, templateFor } from '../lib/templateVersions'
 
 const DUE_OPTIONS = [
@@ -116,11 +120,12 @@ export default function InvoiceForm({ initial, mode, go }) {
       return { ...p, items }
     })
 
-  // Picking a saved product fills its price, HSN and GST rate.
+  // Picking a saved product fills its price, unit, HSN and GST rate.
   const pickProduct = (item, prod) =>
     setItem(item.id, {
       name: prod.name,
       price: String(prod.price ?? ''),
+      unit: unitOf(prod),
       hsn: prod.hsn || '',
       gstRate: String(prod.gstRate ?? item.gstRate),
     })
@@ -164,7 +169,7 @@ export default function InvoiceForm({ initial, mode, go }) {
     const items = inv.items.filter((i) => i.name.trim())
     if (!items.length) return toast('Add at least one product', 'error')
     if (items.some((i) => !(Number(i.qty) > 0)))
-      return toast('Pcs must be more than 0', 'error')
+      return toast('Qty must be more than 0', 'error')
     if (inv.items.some((i) => !i.name.trim() && Number(i.price)))
       return toast('A product row has a price but no name', 'error')
     // A GST invoice to a registered buyer must carry their address.
@@ -196,7 +201,7 @@ export default function InvoiceForm({ initial, mode, go }) {
     if (source?.status === 'converted')
       return toast(`Quotation ${source.number} is already converted to ${source.invoiceNumber}`, 'error')
 
-    const clean = items.map(({ _auto, ...rest }) => rest) // eslint-disable-line no-unused-vars -- older drafts may carry _auto
+    const clean = items.map(({ _auto, ...rest }) => ({ ...rest, unit: unitOf(rest) })) // eslint-disable-line no-unused-vars -- older drafts may carry _auto
     // Keep the business details as they are now with this invoice, so later template edits
     // don't change it. An edited invoice keeps the copy it already has.
     let versions = data.templateVersions
@@ -244,6 +249,7 @@ export default function InvoiceForm({ initial, mode, go }) {
             : {
                 name: i.name.trim(),
                 price: Number(i.price) || 0,
+                unit: unitOf(i),
                 hsn: i.hsn || '',
                 gstRate: Number(i.gstRate) || 0,
                 uses: 1,
@@ -499,18 +505,31 @@ export default function InvoiceForm({ initial, mode, go }) {
                     <Icon name="trash" />
                   </button>
                 </div>
-                <div className={`mt-2 grid gap-2 ${gstOn ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-2'}`}>
-                  <Field label="Pcs">
-                    <input
-                      className="input"
-                      inputMode="decimal"
-                      type="number"
-                      min="0"
-                      step="any"
-                      value={item.qty}
-                      onChange={(e) => setItem(item.id, { qty: e.target.value })}
-                    />
-                  </Field>
+                <div className={`mt-2 grid gap-2 ${gstOn ? 'grid-cols-2 sm:grid-cols-5' : 'grid-cols-2'}`}>
+                  {/* Qty and its unit share one cell; on wide screens it takes two columns. */}
+                  <div className={gstOn ? 'sm:col-span-2' : ''}>
+                    <label className="label" htmlFor={`qty-${item.id}`}>
+                      Qty
+                    </label>
+                    <div className="flex gap-1">
+                      <input
+                        id={`qty-${item.id}`}
+                        className="input min-w-0 flex-1"
+                        inputMode="decimal"
+                        type="number"
+                        min="0"
+                        step="any"
+                        value={item.qty}
+                        onChange={(e) => setItem(item.id, { qty: e.target.value })}
+                      />
+                      <UnitPicker
+                        value={item.unit ?? DEFAULT_UNIT}
+                        onChange={(unit) => setItem(item.id, { unit })}
+                        label={`Product ${idx + 1} unit`}
+                        className="w-20"
+                      />
+                    </div>
+                  </div>
                   <Field label="Price (₹)">
                     <input
                       className="input"
@@ -624,13 +643,7 @@ export default function InvoiceForm({ initial, mode, go }) {
         <dl className="space-y-1.5 text-sm">
           <Row label="Sub total" value={money(totals.subTotal)} />
           {totals.discount > 0 && <Row label="Discount" value={`- ${money(totals.discount)}`} />}
-          {gstOn && totals.intra && (
-            <>
-              <Row label="CGST" value={money(totals.cgst)} />
-              <Row label="SGST" value={money(totals.sgst)} />
-            </>
-          )}
-          {gstOn && !totals.intra && <Row label="IGST" value={money(totals.igst)} />}
+          {gstOn && taxLines(totals).map(([label, value]) => <Row key={label} label={label} value={money(value)} />)}
           {totals.roundOff !== 0 && <Row label="Round off" value={money(totals.roundOff)} />}
           <div className="flex justify-between border-t border-slate-200 pt-2 text-base font-bold text-slate-900">
             <dt>Grand total</dt>

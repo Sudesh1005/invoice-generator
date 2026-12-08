@@ -19,10 +19,10 @@ const InvoiceDocument = forwardRef(function InvoiceDocument({ invoice, template,
   const th = 'px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wider'
   const td = 'px-3 py-2.5 align-top'
   // Columns left to right (null = Item, which takes the rest); every one but the last has a line on its right.
-  const cols = [36, null, gst && 80, 60, 105, gst && 62, 120].filter((w) => w !== false)
+  const cols = [36, null, gst && 80, 90, 105, gst && 62, 120].filter((w) => w !== false)
   const sep = (c, lineColor = '#cbd5e1') =>
     c < cols.length - 1 ? { borderRight: `1px solid ${lineColor}` } : {}
-  const heads = [['#'], ['Item'], gst && ['HSN/SAC'], ['Pcs', 'text-right'], ['Rate', 'text-right'], gst && ['GST', 'text-right'], ['Amount', 'text-right']].filter(Boolean)
+  const heads = [['#'], ['Item'], gst && ['HSN/SAC'], ['Qty', 'text-right'], ['Rate', 'text-right'], gst && ['GST', 'text-right'], ['Amount', 'text-right']].filter(Boolean)
 
   return (
     <div
@@ -123,7 +123,7 @@ const InvoiceDocument = forwardRef(function InvoiceDocument({ invoice, template,
                   [idx + 1, 'text-slate-500'],
                   [i.name, 'font-medium'],
                   gst && [i.hsn, 'text-slate-600'],
-                  [Number(i.qty) || 0, 'text-right'],
+                  [i.qtyText, 'text-right'],
                   [num(i.price), 'text-right'],
                   gst && [`${Number(i.gstRate) || 0}%`, 'text-right'],
                   [num(i.amount), 'text-right font-medium'],

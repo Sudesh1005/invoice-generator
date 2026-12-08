@@ -3,10 +3,11 @@ import Icon from '../components/Icon'
 import { sortProducts } from '../components/ProductPicker'
 import { Card, Empty, Field, PageTitle } from '../components/ui'
 import { useStore } from '../lib/store'
-import { GST_RATES } from '../lib/invoice'
+import { DEFAULT_UNIT, GST_RATES, unitOf } from '../lib/invoice'
+import UnitPicker from '../components/UnitPicker'
 import { money } from '../lib/utils'
 
-const blank = (rate) => ({ name: '', price: '', gstRate: String(rate ?? 18), hsn: '' })
+const blank = (rate, unit = DEFAULT_UNIT) => ({ name: '', price: '', unit, gstRate: String(rate ?? 18), hsn: '' })
 
 export default function Products() {
   const { data, update, toast } = useStore()
@@ -30,6 +31,7 @@ export default function Products() {
       original: p.name,
       name: p.name,
       price: String(p.price ?? ''),
+      unit: unitOf(p),
       gstRate: String(p.gstRate ?? defaultRate),
       hsn: p.hsn || '',
     })
@@ -47,6 +49,7 @@ export default function Products() {
       ...old,
       name,
       price: Number(form.price) || 0,
+      unit: unitOf(form),
       gstRate: Number(form.gstRate) || 0,
       hsn: form.hsn.trim(),
     }
@@ -54,7 +57,7 @@ export default function Products() {
       form.original ? l.map((p) => (p.name === form.original ? product : p)) : [...l, product],
     )
     toast(form.original ? 'Product updated' : 'Product added')
-    setForm(addAnother ? { original: null, ...blank(form.gstRate) } : null)
+    setForm(addAnother ? { original: null, ...blank(form.gstRate, unitOf(form)) } : null)
   }
 
   const remove = (p) => {
@@ -109,6 +112,9 @@ export default function Products() {
                 onChange={(e) => set({ price: e.target.value })}
               />
             </Field>
+            <Field label="Unit">
+              <UnitPicker value={form.unit} onChange={(unit) => set({ unit })} label="Unit" className="w-full" />
+            </Field>
             <Field label="GST %">
               <input
                 className="input"
@@ -121,7 +127,7 @@ export default function Products() {
                 onChange={(e) => set({ gstRate: e.target.value })}
               />
             </Field>
-            <Field label="HSN/SAC (optional)" className="col-span-2">
+            <Field label="HSN/SAC (optional)">
               <input
                 className="input"
                 inputMode="numeric"
@@ -187,7 +193,10 @@ export default function Products() {
                         .join(' · ')}
                     </div>
                   </button>
-                  <div className="shrink-0 font-semibold text-slate-900">{money(p.price)}</div>
+                  <div className="shrink-0 text-right">
+                    <span className="font-semibold text-slate-900">{money(p.price)}</span>
+                    <span className="text-xs text-slate-500"> / {unitOf(p)}</span>
+                  </div>
                   <button
                     className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-indigo-600"
                     onClick={() => openEdit(p)}

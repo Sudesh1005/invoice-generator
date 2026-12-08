@@ -1,6 +1,7 @@
 import { useId, useMemo, useRef, useState } from 'react'
 import Icon from './Icon'
 import { money } from '../lib/utils'
+import { unitOf } from '../lib/invoice'
 
 /** Most used first, then A–Z. */
 export const sortProducts = (list) =>
@@ -123,7 +124,10 @@ export default function ProductPicker({ value, products, onChange, onPick, onMan
                     </span>
                   )}
                 </span>
-                <span className="shrink-0 text-sm font-semibold text-slate-700">{money(p.price)}</span>
+                <span className="shrink-0 text-sm font-semibold text-slate-700">
+                  {money(p.price)}
+                  <span className="text-xs font-normal text-slate-500"> / {unitOf(p)}</span>
+                </span>
               </li>
             ))}
           </ul>

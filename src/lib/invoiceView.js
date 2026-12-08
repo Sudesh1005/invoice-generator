@@ -2,6 +2,7 @@
 import { fmtDate } from './utils'
 import { businessState, customerState, stateLabel } from './gst'
 import { customerDetails } from './customers'
+import { unitOf } from './invoice'
 
 /** upi://pay link that opens GPay / PhonePe / Paytm with the amount filled in. */
 export function upiLink({ upiId, name, amount, note }) {
@@ -20,6 +21,24 @@ export const tidy = (s) =>
     .map((l) => l.trim())
     .filter(Boolean)
     .join('\n')
+
+/**
+ * One [label, amount] line per GST rate and tax, e.g. "CGST @2.5%".
+ * Rates with no tax (0%) are left out. Used by the PDF, the preview and the form's summary.
+ */
+export function taxLines(totals) {
+  const pct = (r) => `${Number(r.toFixed(3))}%`
+  const taxed = (totals.byRate || []).filter((b) => b.tax)
+  const lines = taxed.flatMap((b) =>
+    totals.intra
+      ? [
+          [`CGST @${pct(b.rate / 2)}`, b.cgst],
+          [`SGST @${pct(b.rate / 2)}`, b.sgst],
+        ]
+      : [[`IGST @${pct(b.rate)}`, b.igst]],
+  )
+  return lines.length ? lines : [[totals.intra ? 'CGST + SGST' : 'IGST', 0]]
+}
 
 export function buildView(invoice, template, totals) {
   const t = template || {}
@@ -56,18 +75,7 @@ export function buildView(invoice, template, totals) {
   }
   if (gst) {
     if (totals.discount) lines.push(['Taxable Value', totals.taxable])
-    // One line per GST rate (and per tax), e.g. "CGST @2.5%". Rates with no tax (0%) are left out.
-    const pct = (r) => `${Number(r.toFixed(3))}%`
-    const taxed = (totals.byRate || []).filter((b) => b.tax)
-    for (const b of taxed) {
-      if (totals.intra) {
-        lines.push([`CGST @${pct(b.rate / 2)}`, b.cgst])
-        lines.push([`SGST @${pct(b.rate / 2)}`, b.sgst])
-      } else {
-        lines.push([`IGST @${pct(b.rate)}`, b.igst])
-      }
-    }
-    if (!taxed.length) lines.push([totals.intra ? 'CGST + SGST' : 'IGST', 0])
+    lines.push(...taxLines(totals))
   }
   if (totals.roundOff) lines.push(['Round Off', totals.roundOff])
 
@@ -110,7 +118,10 @@ export function buildView(invoice, template, totals) {
     },
     // DELIVERY ADDRESS block, always shown.
     delivery: tidy(c.address) || '—',
-    items: totals.items.filter((i) => i.name?.trim() || i.amount),
+    // Quantity with its unit, e.g. "2.5 Kg"; older items without a unit show "Pcs".
+    items: totals.items
+      .filter((i) => i.name?.trim() || i.amount)
+      .map((i) => ({ ...i, qtyText: `${Number(i.qty) || 0} ${unitOf(i)}` })),
     lines,
     grandTotal: totals.grandTotal,
     notes: invoice.notes?.trim() || '',
