@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import Icon from '../components/Icon'
-import { Card, Field, PageTitle } from '../components/ui'
+import { Card, Field, PageTitle, Switch } from '../components/ui'
 import { requestPersist, useStore } from '../lib/store'
 import { useSync } from '../lib/sync'
 import { DriveCard } from '../components/DriveUI'
-import { formatNumber } from '../lib/invoice'
+import { cleanPrefix, fyOf, fyReset, MAX_NUMBER_LENGTH, nextNumberFor } from '../lib/invoice'
 import { downloadBlob, formatBytes, sizeOf, today } from '../lib/utils'
 
 const BACKUP_KEYS = ['templates', 'templateVersions', 'invoices', 'products', 'customers', 'settings']
@@ -14,6 +14,10 @@ export default function Settings({ go }) {
   const sync = useSync()
   const { settings } = data
   const fileRef = useRef(null)
+  const thisFy = fyOf(today())
+  const next = nextNumberFor(data, today())
+  // The starting number set for this year (a new year starts from 1).
+  const counter = !fyReset(settings) || (settings.fy || thisFy) === thisFy ? settings.nextNumber : 1
 
   const backup = () => {
     const payload = {
@@ -108,26 +112,47 @@ export default function Settings({ go }) {
           <Field label="Prefix">
             <input
               className="input"
+              maxLength={8}
               value={settings.prefix}
-              onChange={(e) => update('settings', (s) => ({ ...s, prefix: e.target.value }))}
+              onChange={(e) => update('settings', (s) => ({ ...s, prefix: cleanPrefix(e.target.value) }))}
             />
           </Field>
-          <Field label="Next number">
+          <Field label="Start from">
             <input
               className="input"
               type="number"
               inputMode="numeric"
               min="1"
-              value={settings.nextNumber}
+              value={counter}
               onChange={(e) =>
-                update('settings', (s) => ({ ...s, nextNumber: Math.max(1, parseInt(e.target.value) || 1) }))
+                update('settings', (s) => ({
+                  ...s,
+                  fy: thisFy,
+                  nextNumber: Math.max(1, parseInt(e.target.value) || 1),
+                }))
               }
             />
           </Field>
         </div>
-        <p className="mt-2 text-sm text-slate-500">
-          Next invoice: <span className="font-semibold text-slate-800">{formatNumber(settings)}</span>
+        <div className="mt-4">
+          <Switch
+            checked={fyReset(settings)}
+            onChange={(v) => update('settings', (s) => ({ ...s, fyReset: v }))}
+            label="New numbers every financial year"
+            description={`Starts again from 1 on 1 April. The year is part of the number (…/${thisFy}).`}
+          />
+        </div>
+        <p className="mt-3 text-sm text-slate-500">
+          Next invoice: <span className="font-semibold text-slate-800">{next.number}</span>
         </p>
+        <p className="mt-1 text-xs text-slate-500">
+          Numbers go in order with no gaps, and a number already used is never given again.
+        </p>
+        {next.number.length > MAX_NUMBER_LENGTH && (
+          <p className="mt-2 text-xs font-medium text-amber-700">
+            GST allows at most {MAX_NUMBER_LENGTH} characters in an invoice number. Use a shorter prefix.
+          </p>
+        )}
       </Card>
 
       <Card>

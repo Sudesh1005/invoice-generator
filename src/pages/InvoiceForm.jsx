@@ -7,7 +7,7 @@ import CustomerFields from '../components/CustomerFields'
 import { customerDetails, rememberCustomer } from '../lib/customers'
 import { useStore } from '../lib/store'
 import { useSync } from '../lib/sync'
-import { calcTotals, formatNumber, GST_RATES, newInvoice, newItem } from '../lib/invoice'
+import { afterNumberUsed, calcTotals, fyOf, fyReset, GST_RATES, newInvoice, newItem, nextNumberFor } from '../lib/invoice'
 import { addDays, money, r2 } from '../lib/utils'
 import { gstPlace, stateLabel } from '../lib/gst'
 import { ensureVersion, isOutdated, pruneVersions, templateFor } from '../lib/templateVersions'
@@ -31,6 +31,13 @@ export default function InvoiceForm({ initial, mode, go }) {
   // Business details this invoice prints: its saved copy when editing, else the template now.
   const business = templateFor(data, inv)
   const totals = useMemo(() => calcTotals(inv), [inv])
+  // A new invoice's number is set by the app (next free number in the date's financial year),
+  // so it can't be typed twice. An edited invoice keeps its number.
+  const autoNumber = useMemo(
+    () => (mode === 'create' ? nextNumberFor(data, inv.date) : null),
+    [mode, data, inv.date],
+  )
+  const shownNumber = autoNumber ? autoNumber.number : inv.number
 
   // GST type follows from the two states: same state CGST + SGST, other state IGST.
   const place = gstPlace(business, inv.customer)
@@ -124,7 +131,13 @@ export default function InvoiceForm({ initial, mode, go }) {
 
   const save = async () => {
     if (!business) return toast('Please choose a template first', 'error')
-    if (!inv.number.trim()) return toast('Invoice number is empty', 'error')
+    if (!inv.date) return toast('Please choose the invoice date', 'error')
+    // An edited invoice's number belongs to its financial year: its date must stay inside it.
+    if (mode === 'edit' && fyReset(getData().settings) && initial.date && fyOf(inv.date) !== fyOf(initial.date))
+      return toast(
+        `Invoice ${inv.number} is in financial year 20${fyOf(initial.date)}. Keep its date inside that year.`,
+        'error',
+      )
     const items = inv.items.filter((i) => i.name.trim())
     if (!items.length) return toast('Add at least one product', 'error')
     if (items.some((i) => !(Number(i.qty) > 0)))
@@ -142,17 +155,18 @@ export default function InvoiceForm({ initial, mode, go }) {
     // Another phone on the same Google account may have used this number: get the latest first.
     await sync.freshen()
     const data = getData() // the latest, including what just came from Drive
-    let number = inv.number.trim()
     const isNew = !data.invoices.some((x) => x.id === inv.id)
-    const used = (n) => data.invoices.some((x) => x.id !== inv.id && x.number.trim() === n)
-    if (used(number)) {
-      let n = Number(data.settings.nextNumber) || 1
-      while (used(formatNumber({ ...data.settings, nextNumber: n }))) n++
-      const next = formatNumber({ ...data.settings, nextNumber: n })
-      if (isNew && mode === 'create' && confirm(`Invoice number ${number} is already used. Use ${next} instead?`))
-        number = next
-      else if (!confirm(`Invoice number ${number} is already used. Save anyway?`)) return
-    }
+    // New: the next free number, worked out again now that the latest data is in.
+    const fresh = isNew ? nextNumberFor(data, inv.date) : null
+    const number = fresh ? fresh.number : inv.number.trim()
+    // The number shown may have been taken on another phone meanwhile: say so when saving.
+    const moved =
+      fresh && autoNumber && fresh.number !== autoNumber.number
+        ? `${autoNumber.number} was just used on another phone, so this is ${fresh.number}`
+        : ''
+    // Two invoices may never share a number.
+    if (data.invoices.some((x) => x.id !== inv.id && x.number.trim() === number))
+      return toast(`Invoice number ${number} is already used`, 'error')
 
     const clean = items.map(({ _auto, ...rest }) => rest) // eslint-disable-line no-unused-vars -- older drafts may carry _auto
     // Keep the business details as they are now with this invoice, so later template edits
@@ -176,14 +190,8 @@ export default function InvoiceForm({ initial, mode, go }) {
     const invoices = isNew ? [final, ...data.invoices] : data.invoices.map((x) => (x.id === final.id ? final : x))
     await update('templateVersions', pruneVersions(versions, invoices))
     await update('invoices', invoices)
-    // The next invoice gets the number after this one (or after the counter, if this one is lower).
-    if (isNew)
-      await update('settings', (s) => {
-        const prefix = String(s.prefix || '')
-        const n = number.startsWith(prefix) ? parseInt(number.slice(prefix.length), 10) : NaN
-        const cur = Number(s.nextNumber) || 0
-        return { ...s, nextNumber: n >= cur ? n + 1 : cur + 1 }
-      })
+    // The next invoice gets the number after this one.
+    if (fresh) await update('settings', (s) => afterNumberUsed(s, fresh.n, fresh.fy))
     // New product names are added to the Products list. Saved products keep the price set
     // in the Products tab; they only count one more use, so the most used ones list first.
     await update('products', (list) => {
@@ -208,7 +216,7 @@ export default function InvoiceForm({ initial, mode, go }) {
     })
     if (final.customer.name.trim()) await update('customers', (list) => rememberCustomer(list, final.customer))
     if (mode === 'create') await update('draft', null)
-    toast(isNew ? 'Invoice saved' : 'Invoice updated')
+    toast(moved || (isNew ? 'Invoice saved' : 'Invoice updated'))
     go(`preview/${final.id}`)
   }
 
@@ -257,8 +265,14 @@ export default function InvoiceForm({ initial, mode, go }) {
               )}
             </div>
           </Field>
-          <Field label="Invoice number">
-            <input className="input" value={inv.number} onChange={(e) => set({ number: e.target.value })} />
+          <Field
+            label="Invoice number"
+            hint={autoNumber ? 'Set automatically, in order. Starting number: Settings.' : 'An invoice keeps its number.'}
+          >
+            <div className="relative">
+              <input className="input bg-slate-50 pr-10 text-slate-700" value={shownNumber} readOnly />
+              <Icon name="lock" className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            </div>
           </Field>
           <Field label="Invoice date">
             <input

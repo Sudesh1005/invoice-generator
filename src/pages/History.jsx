@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import Icon from '../components/Icon'
 import { Empty, PageTitle } from '../components/ui'
 import { useStore } from '../lib/store'
-import { calcTotals } from '../lib/invoice'
+import { calcTotals, isCancelled } from '../lib/invoice'
 import { fmtDate, money } from '../lib/utils'
 
 export default function History({ go }) {
@@ -21,7 +21,8 @@ export default function History({ go }) {
       )
   }, [data.invoices, q])
 
-  const total = list.reduce((sum, i) => sum + (i.total ?? calcTotals(i).grandTotal), 0)
+  // Cancelled invoices stay in the list but are not part of the total.
+  const total = list.reduce((sum, i) => sum + (isCancelled(i) ? 0 : (i.total ?? calcTotals(i).grandTotal)), 0)
 
   if (!data.invoices.length)
     return (
@@ -63,10 +64,14 @@ export default function History({ go }) {
             </div>
             <div className="flex shrink-0 items-center gap-2">
               <div className="text-right">
-                <div className="font-semibold text-slate-900">
+                <div className={`font-semibold ${isCancelled(inv) ? 'text-slate-400 line-through' : 'text-slate-900'}`}>
                   {money(inv.total ?? calcTotals(inv).grandTotal)}
                 </div>
-                {inv.gst?.enabled && <div className="text-xs text-emerald-600">GST</div>}
+                {isCancelled(inv) ? (
+                  <div className="text-xs font-semibold text-rose-600">Cancelled</div>
+                ) : (
+                  inv.gst?.enabled && <div className="text-xs text-emerald-600">GST</div>
+                )}
               </div>
               <Icon name="back" className="h-4 w-4 rotate-180 text-slate-400" />
             </div>

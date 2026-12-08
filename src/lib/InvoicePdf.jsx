@@ -35,7 +35,7 @@ Font.register({
 Font.registerHyphenationCallback((word) => [word])
 
 const px = (n) => n * 0.75
-const C = { text: '#1e293b', muted: '#475569', faint: '#64748b', line: '#e2e8f0', line2: '#cbd5e1' }
+const C = { text: '#1e293b', muted: '#475569', faint: '#64748b', line: '#e2e8f0', line2: '#cbd5e1', cancel: '#dc2626' }
 
 const s = StyleSheet.create({
   page: {
@@ -88,6 +88,20 @@ export function InvoicePdf({ v, images, qrSize }) {
             </View>
             <View style={{ alignItems: 'flex-end', marginLeft: px(24) }}>
               <Text style={{ fontSize: px(26), fontWeight: 700, color, letterSpacing: px(0.6), lineHeight: 1 }}>{v.title}</Text>
+              {v.cancelled && (
+                <View
+                  style={{
+                    marginTop: px(8),
+                    borderWidth: px(2),
+                    borderColor: C.cancel,
+                    borderRadius: px(4),
+                    paddingHorizontal: px(10),
+                    paddingVertical: px(2),
+                  }}
+                >
+                  <Text style={{ color: C.cancel, fontSize: px(15), fontWeight: 700, letterSpacing: px(2) }}>CANCELLED</Text>
+                </View>
+              )}
               <View style={{ marginTop: px(12) }}>
                 {v.meta.map(([k, val]) => (
                   <View key={k} style={[s.row, { justifyContent: 'flex-end', fontSize: px(12.5) }]}>

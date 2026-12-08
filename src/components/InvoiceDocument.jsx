@@ -57,6 +57,14 @@ const InvoiceDocument = forwardRef(function InvoiceDocument({ invoice, template,
             <div className="text-[26px] leading-none font-extrabold tracking-wide" style={{ color }}>
               {v.title}
             </div>
+            {v.cancelled && (
+              <div
+                className="mt-2 ml-auto w-fit rounded px-2.5 py-0.5 text-[15px] font-bold tracking-[2px] text-red-600"
+                style={{ border: '2px solid #dc2626' }}
+              >
+                CANCELLED
+              </div>
+            )}
             <table className="mt-3 ml-auto text-[12.5px]">
               <tbody>
                 {v.meta.map(([k, val]) => (

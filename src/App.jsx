@@ -69,7 +69,8 @@ export default function App() {
         break
       case 'edit': {
         const inv = data.invoices.find((i) => i.id === route.id)
-        page = inv ? (
+        // A cancelled invoice cannot be changed: show it instead.
+        page = inv && inv.status !== 'cancelled' ? (
           <InvoiceForm key={route.id} initial={structuredClone(inv)} mode="edit" go={go} />
         ) : (
           <Preview id={route.id} go={go} />

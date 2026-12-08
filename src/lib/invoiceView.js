@@ -46,7 +46,6 @@ export function buildView(invoice, template, totals) {
   const hasBank = bankRows.length > 0
   if (t.upiId?.trim()) bankRows.push(['UPI ID', t.upiId.trim()])
 
-  const rate = (r) => (totals.singleRate != null ? ` (${r}%)` : '')
   const lines = [['Sub Total', totals.subTotal]]
   if (totals.discount) {
     const pct = invoice.discount?.type === 'percent' ? ` (${Number(invoice.discount.value)}%)` : ''
@@ -54,12 +53,18 @@ export function buildView(invoice, template, totals) {
   }
   if (gst) {
     if (totals.discount) lines.push(['Taxable Value', totals.taxable])
-    if (totals.intra) {
-      lines.push([`CGST${rate(totals.singleRate / 2)}`, totals.cgst])
-      lines.push([`SGST${rate(totals.singleRate / 2)}`, totals.sgst])
-    } else {
-      lines.push([`IGST${rate(totals.singleRate)}`, totals.igst])
+    // One line per GST rate (and per tax), e.g. "CGST @2.5%". Rates with no tax (0%) are left out.
+    const pct = (r) => `${Number(r.toFixed(3))}%`
+    const taxed = (totals.byRate || []).filter((b) => b.tax)
+    for (const b of taxed) {
+      if (totals.intra) {
+        lines.push([`CGST @${pct(b.rate / 2)}`, b.cgst])
+        lines.push([`SGST @${pct(b.rate / 2)}`, b.sgst])
+      } else {
+        lines.push([`IGST @${pct(b.rate)}`, b.igst])
+      }
     }
+    if (!taxed.length) lines.push([totals.intra ? 'CGST + SGST' : 'IGST', 0])
   }
   if (totals.roundOff) lines.push(['Round Off', totals.roundOff])
 
@@ -70,12 +75,16 @@ export function buildView(invoice, template, totals) {
   ]
   if (invoice.dueDate) meta.push(['Due Date', fmtDate(invoice.dueDate)])
   if (gst && stateLabel(invoice.placeOfSupply)) meta.push(['Place of Supply', stateLabel(invoice.placeOfSupply)])
+  // Tax invoices must say whether the buyer pays the tax under reverse charge; here they never do.
+  if (gst) meta.push(['Reverse Charge', 'No'])
 
   return {
     t,
     color: t.color || '#4f46e5',
     gst,
     title: gst ? 'TAX INVOICE' : 'INVOICE',
+    // A cancelled invoice is kept (its number stays used) and is stamped CANCELLED.
+    cancelled: invoice.status === 'cancelled',
     businessName: t.businessName || 'Your Business',
     address: tidy(t.address),
     contact: [t.phone && `Ph: ${t.phone}`, t.email].filter(Boolean).join('   |   '),

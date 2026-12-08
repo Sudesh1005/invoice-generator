@@ -3,13 +3,16 @@ import InvoiceDocument from '../components/InvoiceDocument'
 import Icon from '../components/Icon'
 import { Empty, Scaled } from '../components/ui'
 import { useStore } from '../lib/store'
-import { calcTotals, formatNumber } from '../lib/invoice'
-import { downloadBlob, money, safeFileName, today, uid } from '../lib/utils'
+import { calcTotals, isCancelled, nextNumberFor } from '../lib/invoice'
+import { downloadBlob, fmtDate, money, safeFileName, today, uid } from '../lib/utils'
 import { invoicePdfBlob } from '../lib/pdf'
-import { pruneVersions, templateFor } from '../lib/templateVersions'
+import { templateFor } from '../lib/templateVersions'
+
+// eslint-disable-next-line no-unused-vars
+const withoutCancel = ({ status, cancelledAt, cancelReason, ...rest }) => rest
 
 export default function Preview({ id, go }) {
-  const { data, update, toast, getData } = useStore()
+  const { data, update, toast } = useStore()
   const invoice = data.invoices.find((x) => x.id === id)
   const template = templateFor(data, invoice)
   const totals = useMemo(() => (invoice ? calcTotals(invoice) : null), [invoice])
@@ -25,7 +28,8 @@ export default function Preview({ id, go }) {
       />
     )
 
-  const fileName = `${safeFileName(invoice.number)}${invoice.customer?.name ? '_' + safeFileName(invoice.customer.name) : ''}.pdf`
+  const cancelled = isCancelled(invoice)
+  const fileName = `${safeFileName(invoice.number)}${invoice.customer?.name ? '_' + safeFileName(invoice.customer.name) : ''}${cancelled ? '_CANCELLED' : ''}.pdf`
 
   const makeBlob = () => invoicePdfBlob(invoice, template, totals)
 
@@ -59,12 +63,12 @@ export default function Preview({ id, go }) {
   }
 
   const duplicate = () => {
-    const { createdAt, updatedAt, total, ...rest } = invoice // eslint-disable-line no-unused-vars
+    const { createdAt, updatedAt, total, ...rest } = withoutCancel(invoice) // eslint-disable-line no-unused-vars
     update('draft', {
       ...rest,
       id: uid(),
       templateVersionId: null, // a copy uses the business details as they are now
-      number: formatNumber(data.settings),
+      number: nextNumberFor(data, today()).number,
       date: today(),
       dueDate: '',
       items: invoice.items.map((i) => ({ ...i, id: uid() })),
@@ -73,12 +77,25 @@ export default function Preview({ id, go }) {
     go('create')
   }
 
-  const remove = () => {
-    if (!confirm(`Delete invoice ${invoice.number}? This cannot be undone.`)) return
-    update('invoices', (list) => list.filter((x) => x.id !== invoice.id))
-    update('templateVersions', (v) => pruneVersions(v, getData().invoices))
-    toast('Invoice deleted')
-    go('history')
+  // GST rules: an issued invoice is never deleted (that would leave a gap in the numbers).
+  // It is cancelled instead: kept, marked CANCELLED, and its number is not used again.
+  const setStatus = (change) =>
+    update('invoices', (list) => list.map((x) => (x.id === invoice.id ? { ...change(x), updatedAt: Date.now() } : x)))
+
+  const cancel = () => {
+    const reason = prompt(
+      `Cancel invoice ${invoice.number}?\n\nIt stays in History marked CANCELLED, and its number is not used again.\n\nReason (optional):`,
+      '',
+    )
+    if (reason === null) return
+    setStatus((x) => ({ ...x, status: 'cancelled', cancelledAt: Date.now(), cancelReason: reason.trim() }))
+    toast('Invoice cancelled')
+  }
+
+  const undoCancel = () => {
+    if (!confirm(`Make invoice ${invoice.number} active again?`)) return
+    setStatus(withoutCancel)
+    toast('Invoice is active again')
   }
 
   return (
@@ -96,17 +113,35 @@ export default function Preview({ id, go }) {
           </div>
         </div>
         <div className="hidden gap-2 md:flex">
-          <button className="btn-secondary" onClick={() => go(`edit/${invoice.id}`)}>
-            <Icon name="edit" className="h-4 w-4" /> Edit
-          </button>
+          {!cancelled && (
+            <button className="btn-secondary" onClick={() => go(`edit/${invoice.id}`)}>
+              <Icon name="edit" className="h-4 w-4" /> Edit
+            </button>
+          )}
           <button className="btn-secondary" onClick={duplicate}>
             <Icon name="copy" className="h-4 w-4" /> Duplicate
           </button>
-          <button className="btn-secondary text-rose-600" onClick={remove}>
-            <Icon name="trash" className="h-4 w-4" /> Delete
-          </button>
+          {cancelled ? (
+            <button className="btn-secondary" onClick={undoCancel}>
+              <Icon name="refresh" className="h-4 w-4" /> Undo cancel
+            </button>
+          ) : (
+            <button className="btn-secondary text-rose-600" onClick={cancel}>
+              <Icon name="ban" className="h-4 w-4" /> Cancel invoice
+            </button>
+          )}
         </div>
       </div>
+
+      {cancelled && (
+        <div className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800 ring-1 ring-rose-200">
+          <div className="font-semibold">Cancelled{invoice.cancelledAt ? ` on ${fmtDate(new Date(invoice.cancelledAt).toISOString().slice(0, 10))}` : ''}</div>
+          {invoice.cancelReason && <div>Reason: {invoice.cancelReason}</div>}
+          <div className="mt-1 text-rose-700">
+            Kept for your records. Its number is not used again, and it is not counted in History totals.
+          </div>
+        </div>
+      )}
 
       {!template && (
         <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800 ring-1 ring-amber-200">
@@ -124,9 +159,11 @@ export default function Preview({ id, go }) {
             <Icon name="share" /> {busy === 'share' ? 'Preparing…' : 'Share'}
           </button>
         ) : (
-          <button className="btn-secondary py-3 md:hidden" onClick={() => go(`edit/${invoice.id}`)}>
-            <Icon name="edit" /> Edit
-          </button>
+          !cancelled && (
+            <button className="btn-secondary py-3 md:hidden" onClick={() => go(`edit/${invoice.id}`)}>
+              <Icon name="edit" /> Edit
+            </button>
+          )
         )}
       </div>
 
@@ -137,16 +174,24 @@ export default function Preview({ id, go }) {
       </div>
 
       {/* Secondary actions on mobile */}
-      <div className="grid grid-cols-3 gap-2 md:hidden">
-        <button className="btn-secondary" onClick={() => go(`edit/${invoice.id}`)}>
-          <Icon name="edit" className="h-4 w-4" /> Edit
-        </button>
+      <div className={`grid gap-2 md:hidden ${cancelled ? 'grid-cols-2' : 'grid-cols-3'}`}>
+        {!cancelled && (
+          <button className="btn-secondary" onClick={() => go(`edit/${invoice.id}`)}>
+            <Icon name="edit" className="h-4 w-4" /> Edit
+          </button>
+        )}
         <button className="btn-secondary" onClick={duplicate}>
           <Icon name="copy" className="h-4 w-4" /> Copy
         </button>
-        <button className="btn-secondary text-rose-600" onClick={remove}>
-          <Icon name="trash" className="h-4 w-4" /> Delete
-        </button>
+        {cancelled ? (
+          <button className="btn-secondary" onClick={undoCancel}>
+            <Icon name="refresh" className="h-4 w-4" /> Undo cancel
+          </button>
+        ) : (
+          <button className="btn-secondary text-rose-600" onClick={cancel}>
+            <Icon name="ban" className="h-4 w-4" /> Cancel
+          </button>
+        )}
       </div>
       <button className="btn-ghost w-full" onClick={() => go('create')}>
         <Icon name="plus" className="h-4 w-4" /> Create another invoice
