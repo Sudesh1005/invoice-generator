@@ -2,6 +2,7 @@
 import { createElement } from 'react'
 import QRCode from 'qrcode'
 import { buildView } from './invoiceView'
+import { fontReady, qrSize } from './footerLayout'
 
 /**
  * PDFs accept only PNG/JPEG, and saved images are WebP.
@@ -46,5 +47,6 @@ export async function invoicePdfBlob(invoice, template, totals) {
     toPng(v.t.signature, pt(160), pt(56)),
     toPng(qrSrc, 1e6, 1e6),
   ])
-  return pdf(createElement(InvoicePdf, { v, images: { logo, signature, qr } })).toBlob()
+  await fontReady() // the QR size is measured with the invoice font
+  return pdf(createElement(InvoicePdf, { v, qrSize: qrSize(v), images: { logo, signature, qr } })).toBlob()
 }

@@ -90,6 +90,7 @@ export function buildView(invoice, template, totals) {
     notes: invoice.notes?.trim() || '',
     qr,
     bankRows,
+    hasBank,
     // The footer's left side: one heading over the QR and the bank details.
     // Without bank details the heading says "Scan to Pay", so the QR needs no label of its own.
     paymentHeading: hasBank ? 'Bank Details' : qr ? 'Scan to Pay' : bankRows.length ? 'Payment Details' : null,

@@ -10,6 +10,7 @@ import tamil from '../assets/fonts/NotoSansTamil-Regular.ttf'
 import tamilBold from '../assets/fonts/NotoSansTamil-Bold.ttf'
 import { amountInWords, num } from './utils'
 import { tint } from './invoiceView'
+import { FOOTER } from './footerLayout'
 
 Font.register({
   family: 'Noto Sans',
@@ -57,7 +58,7 @@ const s = StyleSheet.create({
 
 const COLS = { idx: px(36), hsn: px(80), qty: px(60), rate: px(105), gst: px(62), amount: px(120) }
 
-export function InvoicePdf({ v, images }) {
+export function InvoicePdf({ v, images, qrSize }) {
   const { color, gst } = v
   const cell = (width, extra = {}) => [s.cell, width ? { width } : { flexGrow: 1, flexBasis: 0 }, extra]
   const right = { textAlign: 'right' }
@@ -207,40 +208,48 @@ export function InvoicePdf({ v, images }) {
                 ]}
               >
                 {/* Left: one heading over the QR and the bank details */}
-                <View style={{ flexGrow: 1, flexBasis: 0, marginRight: px(24) }}>
+                <View style={{ flexGrow: 1, flexBasis: 0, marginRight: px(FOOTER.colGap) }}>
                   {v.paymentHeading && (
                     <>
                       <Text style={[s.label, { color, marginBottom: px(8) }]}>{v.paymentHeading}</Text>
-                      <View style={[s.row, { alignItems: 'flex-start' }]}>
+                      {/* QR is exactly as tall as the bank details; the label sits under it. */}
+                      <View style={[s.row, { alignItems: 'center' }]}>
                         {images.qr && (
-                          <View style={{ alignItems: 'center', marginRight: px(20) }}>
-                            <Image
-                              src={images.qr.src}
-                              style={{ width: px(104), height: px(104), objectFit: 'contain' }}
-                            />
-                            {v.qrLabel && (
-                              <Text style={{ marginTop: px(4), fontSize: px(11), fontWeight: 600, color: C.muted }}>
-                                Scan to Pay
-                              </Text>
-                            )}
-                          </View>
+                          <Image
+                            src={images.qr.src}
+                            style={{ width: px(qrSize), height: px(qrSize), objectFit: 'contain', marginRight: px(FOOTER.qrGap) }}
+                          />
                         )}
                         {v.bankRows.length > 0 && (
-                          <View style={{ flexShrink: 1 }}>
+                          <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}>
                             {v.bankRows.map(([k, val]) => (
                               <View key={k} style={[s.row, { fontSize: px(12.5) }]}>
-                                <Text style={{ color: C.faint, width: px(100) }}>{k}</Text>
-                                <Text style={{ fontWeight: 500, flexShrink: 1 }}>{val}</Text>
+                                <Text style={{ color: C.faint, width: px(FOOTER.labelW) }}>{k}</Text>
+                                <Text style={{ fontWeight: 500, flexGrow: 1, flexShrink: 1, flexBasis: 0 }}>{val}</Text>
                               </View>
                             ))}
                           </View>
                         )}
                       </View>
+                      {images.qr && v.qrLabel && (
+                        <Text
+                          style={{
+                            width: px(qrSize),
+                            marginTop: px(4),
+                            textAlign: 'center',
+                            fontSize: px(11),
+                            fontWeight: 600,
+                            color: C.muted,
+                          }}
+                        >
+                          Scan to Pay
+                        </Text>
+                      )}
                     </>
                   )}
                 </View>
                 {/* Right: signature */}
-                <View style={{ width: px(170), alignItems: 'center' }}>
+                <View style={{ width: px(FOOTER.sigW), alignItems: 'center' }}>
                   {images.signature ? (
                     <Image src={images.signature.src} style={{ width: images.signature.w, height: images.signature.h }} />
                   ) : (

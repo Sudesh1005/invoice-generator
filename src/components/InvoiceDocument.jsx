@@ -2,6 +2,7 @@ import { forwardRef } from 'react'
 import { QRImage } from './ui'
 import { amountInWords, num } from '../lib/utils'
 import { buildView, tint } from '../lib/invoiceView'
+import { FOOTER, useQrSize } from '../lib/footerLayout'
 
 const A4_WIDTH = 794
 const A4_HEIGHT = 1123
@@ -13,6 +14,7 @@ const A4_HEIGHT = 1123
 const InvoiceDocument = forwardRef(function InvoiceDocument({ invoice, template, totals }, ref) {
   const v = buildView(invoice, template, totals)
   const { t, color, gst } = v
+  const qr = useQrSize(v)
 
   const th = 'px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wider'
   const td = 'px-3 py-2.5 align-top'
@@ -145,45 +147,48 @@ const InvoiceDocument = forwardRef(function InvoiceDocument({ invoice, template,
 
         {/* Bank details, QR, signature */}
         {v.showFooter && (
-          <div className="mt-8 flex items-end justify-between gap-6 border-t border-slate-200 pt-5">
+          <div className="mt-8 flex items-end justify-between border-t border-slate-200 pt-5">
             {/* Left: one heading over the QR and the bank details */}
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1" style={{ marginRight: FOOTER.colGap }}>
               {v.paymentHeading && (
                 <>
                   <div className="mb-2 text-[11px] font-semibold tracking-wider uppercase" style={{ color }}>
                     {v.paymentHeading}
                   </div>
-                  <div className="flex items-start gap-5">
+                  {/* QR is exactly as tall as the bank details; the label sits under it. */}
+                  <div className="flex items-center" style={{ gap: FOOTER.qrGap }}>
                     {v.qr && (
-                      <div className="flex shrink-0 flex-col items-center">
+                      <div className="shrink-0">
                         {v.qr.kind === 'upi' ? (
-                          <QRImage text={v.qr.text} size={104} />
+                          <QRImage text={v.qr.text} size={qr} />
                         ) : (
-                          <img src={v.qr.src} alt="QR" style={{ width: 104, height: 104, objectFit: 'contain' }} />
-                        )}
-                        {v.qrLabel && (
-                          <div className="mt-1 text-[11px] font-semibold text-slate-600">Scan to Pay</div>
+                          <img src={v.qr.src} alt="QR" style={{ width: qr, height: qr, objectFit: 'contain' }} />
                         )}
                       </div>
                     )}
                     {v.bankRows.length > 0 && (
-                      <table className="text-[12.5px]">
-                        <tbody>
-                          {v.bankRows.map(([k, val]) => (
-                            <tr key={k}>
-                              <td className="pr-4 align-top whitespace-nowrap text-slate-500">{k}</td>
-                              <td className="font-medium">{val}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                      <div className="min-w-0 flex-1 text-[12.5px]">
+                        {v.bankRows.map(([k, val]) => (
+                          <div key={k} className="flex">
+                            <div className="shrink-0 whitespace-nowrap text-slate-500" style={{ width: FOOTER.labelW }}>
+                              {k}
+                            </div>
+                            <div className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">{val}</div>
+                          </div>
+                        ))}
+                      </div>
                     )}
                   </div>
+                  {v.qrLabel && (
+                    <div className="mt-1 text-center text-[11px] font-semibold text-slate-600" style={{ width: qr }}>
+                      Scan to Pay
+                    </div>
+                  )}
                 </>
               )}
             </div>
             {/* Right: signature */}
-            <div className="flex min-w-[170px] flex-col items-center text-center">
+            <div className="flex shrink-0 flex-col items-center text-center" style={{ width: FOOTER.sigW }}>
               {t.signature ? (
                 <img src={t.signature} alt="" style={{ maxHeight: 56, maxWidth: 160, objectFit: 'contain' }} />
               ) : (
