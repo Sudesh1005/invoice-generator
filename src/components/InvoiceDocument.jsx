@@ -85,7 +85,7 @@ const InvoiceDocument = forwardRef(function InvoiceDocument({ invoice, template,
               <th className={th} style={{ width: 36 }}>#</th>
               <th className={th}>Item</th>
               {gst && <th className={th} style={{ width: 80 }}>HSN/SAC</th>}
-              <th className={`${th} text-right`} style={{ width: 60 }}>Qty</th>
+              <th className={`${th} text-right`} style={{ width: 60 }}>Pcs</th>
               <th className={`${th} text-right`} style={{ width: 105 }}>Rate</th>
               {gst && <th className={`${th} text-right`} style={{ width: 62 }}>GST</th>}
               <th className={`${th} text-right`} style={{ width: 120 }}>Amount</th>

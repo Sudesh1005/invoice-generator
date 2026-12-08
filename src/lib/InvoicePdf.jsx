@@ -119,7 +119,7 @@ export function InvoicePdf({ v, images, qrSize }) {
               <Text style={[cell(COLS.idx), s.th]}>#</Text>
               <Text style={[cell(), s.th]}>Item</Text>
               {gst && <Text style={[cell(COLS.hsn), s.th]}>HSN/SAC</Text>}
-              <Text style={[cell(COLS.qty), s.th, right]}>Qty</Text>
+              <Text style={[cell(COLS.qty), s.th, right]}>Pcs</Text>
               <Text style={[cell(COLS.rate), s.th, right]}>Rate</Text>
               {gst && <Text style={[cell(COLS.gst), s.th, right]}>GST</Text>}
               <Text style={[cell(COLS.amount), s.th, right]}>Amount</Text>
