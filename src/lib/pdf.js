@@ -43,9 +43,9 @@ export async function invoicePdfBlob(invoice, template, totals) {
       ? await QRCode.toDataURL(v.qr.text, { margin: 0, width: 400, errorCorrectionLevel: 'M' })
       : await trimToSquare(v.qr?.src) // uploaded QR: border trimmed, like on screen
   const [logo, signature, qr] = await Promise.all([
-    // Same limits as the screen: logo up to 150×80px, signature 160×56px.
+    // Same limits as the screen: logo up to 150×80px, signature 150×56px.
     toPng(v.t.logo, pt(150), pt(80)),
-    toPng(v.t.signature, pt(160), pt(56)),
+    toPng(v.t.signature, pt(150), pt(56)),
     toPng(qrSrc, 1e6, 1e6),
   ])
   await fontReady() // the QR size is measured with the invoice font

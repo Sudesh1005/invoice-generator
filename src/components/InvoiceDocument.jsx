@@ -174,9 +174,10 @@ const InvoiceDocument = forwardRef(function InvoiceDocument({ invoice, template,
 
         {/* Bank details, QR, signature */}
         {v.showFooter && (
-          <div className="mt-8 flex items-end justify-between border-t border-slate-200 pt-5">
+          // One box: bank details on the left, signature on the right.
+          <div className="mt-6 flex border border-slate-300">
             {/* Left: one heading over the QR and the bank details */}
-            <div className="min-w-0 flex-1" style={{ marginRight: FOOTER.colGap }}>
+            <div className="min-w-0 flex-1" style={{ padding: FOOTER.boxPad }}>
               {v.paymentHeading && (
                 <>
                   <div className="mb-2 text-[11px] font-semibold tracking-wider uppercase" style={{ color }}>
@@ -215,9 +216,12 @@ const InvoiceDocument = forwardRef(function InvoiceDocument({ invoice, template,
               )}
             </div>
             {/* Right: signature */}
-            <div className="flex shrink-0 flex-col items-center text-center" style={{ width: FOOTER.sigW }}>
+            <div
+              className="flex shrink-0 flex-col items-center justify-end border-l border-slate-300 text-center"
+              style={{ width: FOOTER.sigW, padding: FOOTER.boxPad }}
+            >
               {t.signature ? (
-                <img src={t.signature} alt="" style={{ maxHeight: 56, maxWidth: 160, objectFit: 'contain' }} />
+                <img src={t.signature} alt="" style={{ maxHeight: 56, maxWidth: 150, objectFit: 'contain' }} />
               ) : (
                 <div style={{ height: 56 }} />
               )}

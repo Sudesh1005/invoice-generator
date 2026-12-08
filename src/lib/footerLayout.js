@@ -5,8 +5,8 @@ import { useEffect, useState } from 'react'
 
 export const FOOTER = {
   contentW: 794 - 2 * 40, // page width minus side padding
-  sigW: 170, // signature column, fixed
-  colGap: 24, // between the left block and the signature
+  sigW: 190, // signature cell of the footer box, fixed (padding included)
+  boxPad: 16, // padding inside each cell of the footer box
   qrGap: 20, // between the QR and the bank details
   labelW: 100, // "Account Name" column
   lineH: 12.5 * 1.45, // one line of bank details
@@ -48,7 +48,8 @@ export function qrSize(v) {
   if (!v.qr) return 0
   // QR with only a UPI ID (no bank account): keep the full-size QR.
   if (!v.hasBank) return FOOTER.qrOnly
-  const leftW = FOOTER.contentW - FOOTER.colGap - FOOTER.sigW
+  // Bank cell's text width: the box minus its two borders, the signature cell and the padding.
+  const leftW = FOOTER.contentW - 2 - FOOTER.sigW - 2 * FOOTER.boxPad
   // The QR's width narrows the text, which can add wrapped lines, which grows the QR: settle it.
   let size = Math.max(v.bankRows.length * FOOTER.lineH, FOOTER.minQr)
   for (let i = 0; i < 5; i++) {

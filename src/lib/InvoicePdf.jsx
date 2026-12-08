@@ -222,21 +222,10 @@ export function InvoicePdf({ v, images, qrSize }) {
           {/* Bank details, QR, signature */}
           <View wrap={false}>
             {v.showFooter && (
-              <View
-                style={[
-                  s.row,
-                  {
-                    marginTop: px(32),
-                    borderTopWidth: px(1),
-                    borderTopColor: C.line,
-                    paddingTop: px(20),
-                    justifyContent: 'space-between',
-                    alignItems: 'flex-end',
-                  },
-                ]}
-              >
+              // One box: bank details on the left, signature on the right.
+              <View style={[s.row, { marginTop: px(24), borderWidth: px(1), borderColor: C.line2 }]}>
                 {/* Left: one heading over the QR and the bank details */}
-                <View style={{ flexGrow: 1, flexBasis: 0, marginRight: px(FOOTER.colGap) }}>
+                <View style={{ flexGrow: 1, flexBasis: 0, padding: px(FOOTER.boxPad) }}>
                   {v.paymentHeading && (
                     <>
                       <Text style={[s.label, { color, marginBottom: px(8) }]}>{v.paymentHeading}</Text>
@@ -277,7 +266,16 @@ export function InvoicePdf({ v, images, qrSize }) {
                   )}
                 </View>
                 {/* Right: signature */}
-                <View style={{ width: px(FOOTER.sigW), alignItems: 'center' }}>
+                <View
+                  style={{
+                    width: px(FOOTER.sigW),
+                    padding: px(FOOTER.boxPad),
+                    borderLeftWidth: px(1),
+                    borderLeftColor: C.line2,
+                    alignItems: 'center',
+                    justifyContent: 'flex-end',
+                  }}
+                >
                   {images.signature ? (
                     <Image src={images.signature.src} style={{ width: images.signature.w, height: images.signature.h }} />
                   ) : (
