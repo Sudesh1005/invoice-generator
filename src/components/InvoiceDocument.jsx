@@ -12,6 +12,14 @@ export function upiLink({ upiId, name, amount, note }) {
   return `upi://pay?${p.join('&')}`
 }
 
+/** Drop blank lines and stray spaces so typed addresses don't leave gaps. */
+const tidy = (s) =>
+  (s || '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .join('\n')
+
 const A4_WIDTH = 794
 const A4_HEIGHT = 1123
 
@@ -83,7 +91,7 @@ const InvoiceDocument = forwardRef(function InvoiceDocument({ invoice, template,
               <div className="text-[22px] leading-tight font-bold" style={{ color }}>
                 {t.businessName || 'Your Business'}
               </div>
-              {t.address && <div className="mt-1 whitespace-pre-line text-slate-600">{t.address}</div>}
+              {tidy(t.address) && <div className="mt-1 whitespace-pre-line text-slate-600">{tidy(t.address)}</div>}
               {(t.phone || t.email) && (
                 <div className="text-slate-600">
                   {[t.phone && `Ph: ${t.phone}`, t.email].filter(Boolean).join('   |   ')}
@@ -124,7 +132,7 @@ const InvoiceDocument = forwardRef(function InvoiceDocument({ invoice, template,
             Bill To
           </div>
           <div className="mt-0.5 text-[15px] font-semibold">{c.name || '—'}</div>
-          {c.address && <div className="whitespace-pre-line text-slate-600">{c.address}</div>}
+          {tidy(c.address) && <div className="whitespace-pre-line text-slate-600">{tidy(c.address)}</div>}
           {c.phone && <div className="text-slate-600">Ph: {c.phone}</div>}
           {gst && c.gstin && <div className="font-medium">GSTIN: {c.gstin}</div>}
         </div>
@@ -171,7 +179,7 @@ const InvoiceDocument = forwardRef(function InvoiceDocument({ invoice, template,
             {invoice.notes?.trim() && (
               <div className="mt-4">
                 <div className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase">Notes</div>
-                <div className="mt-0.5 whitespace-pre-line text-slate-600">{invoice.notes}</div>
+                <div className="mt-0.5 whitespace-pre-line text-slate-600">{invoice.notes.trim()}</div>
               </div>
             )}
           </div>
@@ -247,7 +255,7 @@ const InvoiceDocument = forwardRef(function InvoiceDocument({ invoice, template,
         {t.terms?.trim() && (
           <div className="mt-5 text-[11.5px] text-slate-500">
             <div className="font-semibold text-slate-600">Terms &amp; Conditions</div>
-            <div className="whitespace-pre-line">{t.terms}</div>
+            <div className="whitespace-pre-line">{t.terms.trim()}</div>
           </div>
         )}
         {t.footerNote?.trim() && (
