@@ -41,6 +41,7 @@ export function buildView(invoice, template, totals) {
     ['IFSC', bank.ifsc],
     ['Bank', [bank.bankName, bank.branch].filter(Boolean).join(', ')],
   ].filter(([, v]) => v?.trim())
+  const hasBank = bankRows.length > 0
   if (t.upiId?.trim()) bankRows.push(['UPI ID', t.upiId.trim()])
 
   const rate = (r) => (totals.singleRate != null ? ` (${r}%)` : '')
@@ -89,6 +90,10 @@ export function buildView(invoice, template, totals) {
     notes: invoice.notes?.trim() || '',
     qr,
     bankRows,
+    // The footer's left side: one heading over the QR and the bank details.
+    // Without bank details the heading says "Scan to Pay", so the QR needs no label of its own.
+    paymentHeading: hasBank ? 'Bank Details' : qr ? 'Scan to Pay' : bankRows.length ? 'Payment Details' : null,
+    qrLabel: !!qr && hasBank,
     showFooter: bankRows.length > 0 || !!qr || !!t.signature,
     terms: t.terms?.trim() || '',
     footerNote: t.footerNote?.trim() || '',

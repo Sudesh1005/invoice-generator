@@ -146,35 +146,43 @@ const InvoiceDocument = forwardRef(function InvoiceDocument({ invoice, template,
         {/* Bank details, QR, signature */}
         {v.showFooter && (
           <div className="mt-8 flex items-end justify-between gap-6 border-t border-slate-200 pt-5">
+            {/* Left: one heading over the QR and the bank details */}
             <div className="min-w-0 flex-1">
-              {v.bankRows.length > 0 && (
+              {v.paymentHeading && (
                 <>
-                  <div className="mb-1 text-[11px] font-semibold tracking-wider uppercase" style={{ color }}>
-                    Bank Details
+                  <div className="mb-2 text-[11px] font-semibold tracking-wider uppercase" style={{ color }}>
+                    {v.paymentHeading}
                   </div>
-                  <table className="text-[12.5px]">
-                    <tbody>
-                      {v.bankRows.map(([k, val]) => (
-                        <tr key={k}>
-                          <td className="pr-4 text-slate-500">{k}</td>
-                          <td className="font-medium">{val}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                  <div className="flex items-start gap-5">
+                    {v.qr && (
+                      <div className="flex shrink-0 flex-col items-center">
+                        {v.qr.kind === 'upi' ? (
+                          <QRImage text={v.qr.text} size={104} />
+                        ) : (
+                          <img src={v.qr.src} alt="QR" style={{ width: 104, height: 104, objectFit: 'contain' }} />
+                        )}
+                        {v.qrLabel && (
+                          <div className="mt-1 text-[11px] font-semibold text-slate-600">Scan to Pay</div>
+                        )}
+                      </div>
+                    )}
+                    {v.bankRows.length > 0 && (
+                      <table className="text-[12.5px]">
+                        <tbody>
+                          {v.bankRows.map(([k, val]) => (
+                            <tr key={k}>
+                              <td className="pr-4 align-top whitespace-nowrap text-slate-500">{k}</td>
+                              <td className="font-medium">{val}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )}
+                  </div>
                 </>
               )}
             </div>
-            {v.qr && (
-              <div className="flex flex-col items-center">
-                {v.qr.kind === 'upi' ? (
-                  <QRImage text={v.qr.text} size={104} />
-                ) : (
-                  <img src={v.qr.src} alt="QR" style={{ width: 104, height: 104, objectFit: 'contain' }} />
-                )}
-                <div className="mt-1 text-[11px] font-semibold text-slate-600">Scan to Pay</div>
-              </div>
-            )}
+            {/* Right: signature */}
             <div className="flex min-w-[170px] flex-col items-center text-center">
               {t.signature ? (
                 <img src={t.signature} alt="" style={{ maxHeight: 56, maxWidth: 160, objectFit: 'contain' }} />

@@ -206,25 +206,40 @@ export function InvoicePdf({ v, images }) {
                   },
                 ]}
               >
+                {/* Left: one heading over the QR and the bank details */}
                 <View style={{ flexGrow: 1, flexBasis: 0, marginRight: px(24) }}>
-                  {v.bankRows.length > 0 && (
+                  {v.paymentHeading && (
                     <>
-                      <Text style={[s.label, { color, marginBottom: px(4) }]}>Bank Details</Text>
-                      {v.bankRows.map(([k, val]) => (
-                        <View key={k} style={[s.row, { fontSize: px(12.5) }]}>
-                          <Text style={{ color: C.faint, width: px(100) }}>{k}</Text>
-                          <Text style={{ fontWeight: 500, flexShrink: 1 }}>{val}</Text>
-                        </View>
-                      ))}
+                      <Text style={[s.label, { color, marginBottom: px(8) }]}>{v.paymentHeading}</Text>
+                      <View style={[s.row, { alignItems: 'flex-start' }]}>
+                        {images.qr && (
+                          <View style={{ alignItems: 'center', marginRight: px(20) }}>
+                            <Image
+                              src={images.qr.src}
+                              style={{ width: px(104), height: px(104), objectFit: 'contain' }}
+                            />
+                            {v.qrLabel && (
+                              <Text style={{ marginTop: px(4), fontSize: px(11), fontWeight: 600, color: C.muted }}>
+                                Scan to Pay
+                              </Text>
+                            )}
+                          </View>
+                        )}
+                        {v.bankRows.length > 0 && (
+                          <View style={{ flexShrink: 1 }}>
+                            {v.bankRows.map(([k, val]) => (
+                              <View key={k} style={[s.row, { fontSize: px(12.5) }]}>
+                                <Text style={{ color: C.faint, width: px(100) }}>{k}</Text>
+                                <Text style={{ fontWeight: 500, flexShrink: 1 }}>{val}</Text>
+                              </View>
+                            ))}
+                          </View>
+                        )}
+                      </View>
                     </>
                   )}
                 </View>
-                {images.qr && (
-                  <View style={{ alignItems: 'center', marginRight: px(24) }}>
-                    <Image src={images.qr.src} style={{ width: px(104), height: px(104), objectFit: 'contain' }} />
-                    <Text style={{ marginTop: px(4), fontSize: px(11), fontWeight: 600, color: C.muted }}>Scan to Pay</Text>
-                  </View>
-                )}
+                {/* Right: signature */}
                 <View style={{ width: px(170), alignItems: 'center' }}>
                   {images.signature ? (
                     <Image src={images.signature.src} style={{ width: images.signature.w, height: images.signature.h }} />
