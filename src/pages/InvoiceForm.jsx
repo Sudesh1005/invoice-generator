@@ -109,7 +109,7 @@ export default function InvoiceForm({ initial, mode, go }) {
     const items = inv.items.filter((i) => i.name.trim())
     if (!items.length) return toast('Add at least one product', 'error')
     if (items.some((i) => !(Number(i.qty) > 0)))
-      return toast('Quantity must be more than 0', 'error')
+      return toast('Pcs must be more than 0', 'error')
     if (inv.items.some((i) => !i.name.trim() && Number(i.price)))
       return toast('A product row has a price but no name', 'error')
     const isNew = !data.invoices.some((x) => x.id === inv.id)
@@ -435,7 +435,7 @@ export default function InvoiceForm({ initial, mode, go }) {
                   </button>
                 </div>
                 <div className={`mt-2 grid gap-2 ${gstOn ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-2'}`}>
-                  <Field label="Qty">
+                  <Field label="Pcs">
                     <input
                       className="input"
                       inputMode="decimal"
