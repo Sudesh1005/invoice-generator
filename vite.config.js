@@ -24,7 +24,11 @@ export default defineConfig({
           { src: 'icon.svg', sizes: 'any', type: 'image/svg+xml' },
         ],
       },
-      workbox: { maximumFileSizeToCacheInBytes: 5 * 1024 * 1024 },
+      workbox: {
+        // Fonts are included so PDFs can be made offline.
+        globPatterns: ['**/*.{js,css,html,svg,png,ttf}'],
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+      },
     }),
   ],
   server: { host: true },

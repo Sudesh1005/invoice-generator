@@ -1,18 +1,17 @@
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import InvoiceDocument from '../components/InvoiceDocument'
 import Icon from '../components/Icon'
 import { Empty, Scaled } from '../components/ui'
 import { useStore } from '../lib/store'
 import { calcTotals, formatNumber } from '../lib/invoice'
 import { downloadBlob, money, safeFileName, today, uid } from '../lib/utils'
-import { elementToPdf } from '../lib/pdf'
+import { invoicePdfBlob } from '../lib/pdf'
 
 export default function Preview({ id, go }) {
   const { data, update, toast } = useStore()
   const invoice = data.invoices.find((x) => x.id === id)
   const template = data.templates.find((t) => t.id === invoice?.templateId)
   const totals = useMemo(() => (invoice ? calcTotals(invoice) : null), [invoice])
-  const printRef = useRef(null)
   const [busy, setBusy] = useState('')
 
   if (!invoice)
@@ -27,10 +26,7 @@ export default function Preview({ id, go }) {
 
   const fileName = `${safeFileName(invoice.number)}${invoice.customer?.name ? '_' + safeFileName(invoice.customer.name) : ''}.pdf`
 
-  const makeBlob = async () => {
-    const pdf = await elementToPdf(printRef.current)
-    return pdf.output('blob')
-  }
+  const makeBlob = () => invoicePdfBlob(invoice, template, totals)
 
   const download = async () => {
     setBusy('download')
@@ -152,11 +148,6 @@ export default function Preview({ id, go }) {
       <button className="btn-ghost w-full" onClick={() => go('create')}>
         <Icon name="plus" className="h-4 w-4" /> Create another invoice
       </button>
-
-      {/* Full-size copy, off screen, used to make the PDF */}
-      <div aria-hidden="true" style={{ position: 'fixed', left: -10000, top: 0, pointerEvents: 'none' }}>
-        <InvoiceDocument ref={printRef} invoice={invoice} template={template} totals={totals} />
-      </div>
     </div>
   )
 }

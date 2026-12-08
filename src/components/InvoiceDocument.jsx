@@ -1,68 +1,18 @@
 import { forwardRef } from 'react'
 import { QRImage } from './ui'
-import { amountInWords, fmtDate, hexA, num } from '../lib/utils'
-
-/** upi://pay link that opens GPay / PhonePe / Paytm with the amount filled in. */
-export function upiLink({ upiId, name, amount, note }) {
-  const p = [`pa=${encodeURIComponent(upiId.trim())}`]
-  if (name) p.push(`pn=${encodeURIComponent(name)}`)
-  if (amount > 0) p.push(`am=${amount.toFixed(2)}`)
-  p.push('cu=INR')
-  if (note) p.push(`tn=${encodeURIComponent(note)}`)
-  return `upi://pay?${p.join('&')}`
-}
-
-/** Drop blank lines and stray spaces so typed addresses don't leave gaps. */
-const tidy = (s) =>
-  (s || '')
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean)
-    .join('\n')
+import { amountInWords, num } from '../lib/utils'
+import { buildView, tint } from '../lib/invoiceView'
 
 const A4_WIDTH = 794
 const A4_HEIGHT = 1123
 
-/** The printable invoice, laid out at A4 size. Used for the preview and for the PDF. */
+/**
+ * The invoice as shown on screen, laid out at A4 size.
+ * The downloaded PDF is drawn by lib/InvoicePdf.jsx with the same layout: change both together.
+ */
 const InvoiceDocument = forwardRef(function InvoiceDocument({ invoice, template, totals }, ref) {
-  const t = template || {}
-  const color = t.color || '#4f46e5'
-  const gst = totals.gstOn
-  const bank = t.bank || {}
-  const items = totals.items.filter((i) => i.name?.trim() || i.amount)
-  const c = invoice.customer || {}
-
-  const qr =
-    t.qrMode === 'upi' && t.upiId?.trim()
-      ? { kind: 'upi', text: upiLink({ upiId: t.upiId, name: t.businessName, amount: totals.grandTotal, note: invoice.number }) }
-      : t.qrMode === 'image' && t.qrImage
-        ? { kind: 'image', src: t.qrImage }
-        : null
-
-  const bankRows = [
-    ['Account Name', bank.accountName],
-    ['Account No', bank.accountNumber],
-    ['IFSC', bank.ifsc],
-    ['Bank', [bank.bankName, bank.branch].filter(Boolean).join(', ')],
-  ].filter(([, v]) => v?.trim())
-  if (t.upiId?.trim()) bankRows.push(['UPI ID', t.upiId])
-
-  const rateLabel = (r) => (totals.singleRate != null ? ` (${r}%)` : '')
-  const lines = [['Sub Total', totals.subTotal]]
-  if (totals.discount) {
-    const pct = invoice.discount?.type === 'percent' ? ` (${Number(invoice.discount.value)}%)` : ''
-    lines.push([`Discount${pct}`, -totals.discount])
-  }
-  if (gst) {
-    if (totals.discount) lines.push(['Taxable Value', totals.taxable])
-    if (totals.intra) {
-      lines.push([`CGST${rateLabel(totals.singleRate / 2)}`, totals.cgst])
-      lines.push([`SGST${rateLabel(totals.singleRate / 2)}`, totals.sgst])
-    } else {
-      lines.push([`IGST${rateLabel(totals.singleRate)}`, totals.igst])
-    }
-  }
-  if (totals.roundOff) lines.push(['Round Off', totals.roundOff])
+  const v = buildView(invoice, template, totals)
+  const { t, color, gst } = v
 
   const th = 'px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wider'
   const td = 'px-3 py-2.5 align-top'
@@ -74,7 +24,7 @@ const InvoiceDocument = forwardRef(function InvoiceDocument({ invoice, template,
       style={{
         width: A4_WIDTH,
         minHeight: A4_HEIGHT,
-        fontFamily: '"Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+        fontFamily: '"Noto Sans", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
         fontSize: 13,
         lineHeight: 1.45,
       }}
@@ -89,52 +39,40 @@ const InvoiceDocument = forwardRef(function InvoiceDocument({ invoice, template,
             )}
             <div className="min-w-0">
               <div className="text-[22px] leading-tight font-bold" style={{ color }}>
-                {t.businessName || 'Your Business'}
+                {v.businessName}
               </div>
-              {tidy(t.address) && <div className="mt-1 whitespace-pre-line text-slate-600">{tidy(t.address)}</div>}
-              {(t.phone || t.email) && (
-                <div className="text-slate-600">
-                  {[t.phone && `Ph: ${t.phone}`, t.email].filter(Boolean).join('   |   ')}
-                </div>
-              )}
-              {t.website && <div className="text-slate-600">{t.website}</div>}
-              {t.gstin && <div className="mt-1 font-semibold">GSTIN: {t.gstin}</div>}
+              {v.address && <div className="mt-1 whitespace-pre-line text-slate-600">{v.address}</div>}
+              {v.contact && <div className="text-slate-600">{v.contact}</div>}
+              {v.website && <div className="text-slate-600">{v.website}</div>}
+              {v.gstin && <div className="mt-1 font-semibold">GSTIN: {v.gstin}</div>}
             </div>
           </div>
           <div className="shrink-0 text-right">
             <div className="text-[26px] leading-none font-extrabold tracking-wide" style={{ color }}>
-              {gst ? 'TAX INVOICE' : 'INVOICE'}
+              {v.title}
             </div>
             <table className="mt-3 ml-auto text-[12.5px]">
               <tbody>
-                <tr>
-                  <td className="pr-3 text-slate-500">Invoice No</td>
-                  <td className="text-right font-semibold">{invoice.number}</td>
-                </tr>
-                <tr>
-                  <td className="pr-3 text-slate-500">Date</td>
-                  <td className="text-right font-semibold">{fmtDate(invoice.date)}</td>
-                </tr>
-                {invoice.dueDate && (
-                  <tr>
-                    <td className="pr-3 text-slate-500">Due Date</td>
-                    <td className="text-right font-semibold">{fmtDate(invoice.dueDate)}</td>
+                {v.meta.map(([k, val]) => (
+                  <tr key={k}>
+                    <td className="pr-3 text-slate-500">{k}</td>
+                    <td className="text-right font-semibold">{val}</td>
                   </tr>
-                )}
+                ))}
               </tbody>
             </table>
           </div>
         </div>
 
         {/* Bill to */}
-        <div className="mt-6 rounded-lg px-4 py-3" style={{ background: hexA(color, 0.07) }}>
+        <div className="mt-6 rounded-lg px-4 py-3" style={{ background: tint(color, 0.07) }}>
           <div className="text-[11px] font-semibold tracking-wider uppercase" style={{ color }}>
             Bill To
           </div>
-          <div className="mt-0.5 text-[15px] font-semibold">{c.name || '—'}</div>
-          {tidy(c.address) && <div className="whitespace-pre-line text-slate-600">{tidy(c.address)}</div>}
-          {c.phone && <div className="text-slate-600">Ph: {c.phone}</div>}
-          {gst && c.gstin && <div className="font-medium">GSTIN: {c.gstin}</div>}
+          <div className="mt-0.5 text-[15px] font-semibold">{v.customer.name}</div>
+          {v.customer.address && <div className="whitespace-pre-line text-slate-600">{v.customer.address}</div>}
+          {v.customer.phone && <div className="text-slate-600">Ph: {v.customer.phone}</div>}
+          {v.customer.gstin && <div className="font-medium">GSTIN: {v.customer.gstin}</div>}
         </div>
 
         {/* Items */}
@@ -151,10 +89,10 @@ const InvoiceDocument = forwardRef(function InvoiceDocument({ invoice, template,
             </tr>
           </thead>
           <tbody>
-            {items.map((i, idx) => (
+            {v.items.map((i, idx) => (
               <tr
                 key={i.id}
-                style={{ background: idx % 2 ? hexA(color, 0.035) : '#fff' }}
+                style={{ background: idx % 2 ? tint(color, 0.035) : '#fff' }}
                 className="border-b border-slate-200"
               >
                 <td className={`${td} text-slate-500`}>{idx + 1}</td>
@@ -175,16 +113,16 @@ const InvoiceDocument = forwardRef(function InvoiceDocument({ invoice, template,
             <div className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase">
               Amount in words
             </div>
-            <div className="mt-0.5 font-medium">{amountInWords(totals.grandTotal)}</div>
-            {invoice.notes?.trim() && (
+            <div className="mt-0.5 font-medium">{amountInWords(v.grandTotal)}</div>
+            {v.notes && (
               <div className="mt-4">
                 <div className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase">Notes</div>
-                <div className="mt-0.5 whitespace-pre-line text-slate-600">{invoice.notes.trim()}</div>
+                <div className="mt-0.5 whitespace-pre-line text-slate-600">{v.notes}</div>
               </div>
             )}
           </div>
           <div style={{ width: 290 }}>
-            {lines.map(([label, value]) => (
+            {v.lines.map(([label, value]) => (
               <div key={label} className="flex justify-between py-1 text-slate-600">
                 <span>{label}</span>
                 <span className="font-medium text-slate-800">
@@ -198,7 +136,7 @@ const InvoiceDocument = forwardRef(function InvoiceDocument({ invoice, template,
               style={{ background: color }}
             >
               <span className="font-semibold">Grand Total</span>
-              <span className="text-[17px] font-bold">₹ {num(totals.grandTotal)}</span>
+              <span className="text-[17px] font-bold">₹ {num(v.grandTotal)}</span>
             </div>
           </div>
         </div>
@@ -206,20 +144,20 @@ const InvoiceDocument = forwardRef(function InvoiceDocument({ invoice, template,
         <div className="flex-1" />
 
         {/* Bank details, QR, signature */}
-        {(bankRows.length > 0 || qr || t.signature) && (
+        {v.showFooter && (
           <div className="mt-8 flex items-end justify-between gap-6 border-t border-slate-200 pt-5">
             <div className="min-w-0 flex-1">
-              {bankRows.length > 0 && (
+              {v.bankRows.length > 0 && (
                 <>
                   <div className="mb-1 text-[11px] font-semibold tracking-wider uppercase" style={{ color }}>
                     Bank Details
                   </div>
                   <table className="text-[12.5px]">
                     <tbody>
-                      {bankRows.map(([k, v]) => (
+                      {v.bankRows.map(([k, val]) => (
                         <tr key={k}>
                           <td className="pr-4 text-slate-500">{k}</td>
-                          <td className="font-medium">{v}</td>
+                          <td className="font-medium">{val}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -227,12 +165,12 @@ const InvoiceDocument = forwardRef(function InvoiceDocument({ invoice, template,
                 </>
               )}
             </div>
-            {qr && (
+            {v.qr && (
               <div className="flex flex-col items-center">
-                {qr.kind === 'upi' ? (
-                  <QRImage text={qr.text} size={104} />
+                {v.qr.kind === 'upi' ? (
+                  <QRImage text={v.qr.text} size={104} />
                 ) : (
-                  <img src={qr.src} alt="QR" style={{ width: 104, height: 104, objectFit: 'contain' }} />
+                  <img src={v.qr.src} alt="QR" style={{ width: 104, height: 104, objectFit: 'contain' }} />
                 )}
                 <div className="mt-1 text-[11px] font-semibold text-slate-600">Scan to Pay</div>
               </div>
@@ -244,7 +182,7 @@ const InvoiceDocument = forwardRef(function InvoiceDocument({ invoice, template,
                 <div style={{ height: 56 }} />
               )}
               <div className="mt-1 w-full border-t border-slate-300 pt-1 text-[11.5px] text-slate-600">
-                For {t.businessName || 'Business'}
+                For {v.businessName}
                 <br />
                 Authorised Signatory
               </div>
@@ -252,15 +190,15 @@ const InvoiceDocument = forwardRef(function InvoiceDocument({ invoice, template,
           </div>
         )}
 
-        {t.terms?.trim() && (
+        {v.terms && (
           <div className="mt-5 text-[11.5px] text-slate-500">
             <div className="font-semibold text-slate-600">Terms &amp; Conditions</div>
-            <div className="whitespace-pre-line">{t.terms.trim()}</div>
+            <div className="whitespace-pre-line">{v.terms}</div>
           </div>
         )}
-        {t.footerNote?.trim() && (
+        {v.footerNote && (
           <div className="mt-5 text-center text-[12px] font-medium" style={{ color }}>
-            {t.footerNote}
+            {v.footerNote}
           </div>
         )}
       </div>

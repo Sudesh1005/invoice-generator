@@ -1,0 +1,267 @@
+// The downloadable PDF, drawn as real text (selectable, searchable, sharp at any zoom).
+// It mirrors components/InvoiceDocument.jsx: change both together.
+// Sizes are the screen layout's pixels × 0.75 (794px A4 width → 595pt).
+import { Document, Font, Image, Page, StyleSheet, Text, View } from '@react-pdf/renderer'
+import regular from '../assets/fonts/NotoSans-Regular.ttf'
+import medium from '../assets/fonts/NotoSans-Medium.ttf'
+import semibold from '../assets/fonts/NotoSans-SemiBold.ttf'
+import bold from '../assets/fonts/NotoSans-Bold.ttf'
+import tamil from '../assets/fonts/NotoSansTamil-Regular.ttf'
+import tamilBold from '../assets/fonts/NotoSansTamil-Bold.ttf'
+import { amountInWords, num } from './utils'
+import { tint } from './invoiceView'
+
+Font.register({
+  family: 'Noto Sans',
+  fonts: [
+    { src: regular, fontWeight: 400 },
+    { src: medium, fontWeight: 500 },
+    { src: semibold, fontWeight: 600 },
+    { src: bold, fontWeight: 700 },
+  ],
+})
+// Tamil names and products: letters missing from Noto Sans are taken from here.
+Font.register({
+  family: 'Noto Sans Tamil',
+  fonts: [
+    { src: tamil, fontWeight: 400 },
+    { src: tamil, fontWeight: 500 },
+    { src: tamilBold, fontWeight: 600 },
+    { src: tamilBold, fontWeight: 700 },
+  ],
+})
+// Never break words with hyphens.
+Font.registerHyphenationCallback((word) => [word])
+
+const px = (n) => n * 0.75
+const C = { text: '#1e293b', muted: '#475569', faint: '#64748b', line: '#e2e8f0', line2: '#cbd5e1' }
+
+const s = StyleSheet.create({
+  page: {
+    fontFamily: ['Noto Sans', 'Noto Sans Tamil'],
+    // Every page gets the same margins, so page 2 onward doesn't start at the edge.
+    paddingTop: px(40),
+    paddingBottom: px(32),
+    fontSize: px(13),
+    color: C.text,
+    lineHeight: 1.45,
+    flexDirection: 'column',
+  },
+  body: { flexGrow: 1, paddingHorizontal: px(40), flexDirection: 'column' },
+  row: { flexDirection: 'row' },
+  muted: { color: C.muted },
+  label: { fontSize: px(11), fontWeight: 600, letterSpacing: px(0.6), textTransform: 'uppercase' },
+  th: { fontSize: px(11), fontWeight: 600, color: '#ffffff', letterSpacing: px(0.6), textTransform: 'uppercase' },
+  cell: { paddingHorizontal: px(12), paddingVertical: px(10) },
+})
+
+const COLS = { idx: px(36), hsn: px(80), qty: px(60), rate: px(105), gst: px(62), amount: px(120) }
+
+export function InvoicePdf({ v, images }) {
+  const { color, gst } = v
+  const cell = (width, extra = {}) => [s.cell, width ? { width } : { flexGrow: 1, flexBasis: 0 }, extra]
+  const right = { textAlign: 'right' }
+
+  return (
+    <Document title={`Invoice ${v.meta[0][1]}`} author={v.businessName} creator="Invoice Generator" producer="Invoice Generator">
+      <Page size="A4" style={s.page}>
+        <View fixed style={{ position: 'absolute', top: 0, left: 0, right: 0, height: px(8), backgroundColor: color }} />
+        <View style={s.body}>
+          {/* Header */}
+          <View style={[s.row, { justifyContent: 'space-between' }]}>
+            <View style={[s.row, { flexShrink: 1, alignItems: 'flex-start' }]}>
+              {images.logo && (
+                <Image src={images.logo.src} style={{ width: images.logo.w, height: images.logo.h, marginRight: px(16) }} />
+              )}
+              <View style={{ flexShrink: 1 }}>
+                <Text style={{ fontSize: px(22), fontWeight: 700, color, lineHeight: 1.2 }}>{v.businessName}</Text>
+                {v.address && <Text style={[s.muted, { marginTop: px(4) }]}>{v.address}</Text>}
+                {v.contact && <Text style={s.muted}>{v.contact}</Text>}
+                {v.website && <Text style={s.muted}>{v.website}</Text>}
+                {v.gstin && <Text style={{ marginTop: px(4), fontWeight: 600 }}>GSTIN: {v.gstin}</Text>}
+              </View>
+            </View>
+            <View style={{ alignItems: 'flex-end', marginLeft: px(24) }}>
+              <Text style={{ fontSize: px(26), fontWeight: 700, color, letterSpacing: px(0.6), lineHeight: 1 }}>{v.title}</Text>
+              <View style={{ marginTop: px(12) }}>
+                {v.meta.map(([k, val]) => (
+                  <View key={k} style={[s.row, { justifyContent: 'flex-end', fontSize: px(12.5) }]}>
+                    <Text style={{ color: C.faint, marginRight: px(12) }}>{k}</Text>
+                    <Text style={{ fontWeight: 600 }}>{val}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+          </View>
+
+          {/* Bill to */}
+          <View
+            style={{
+              marginTop: px(24),
+              backgroundColor: tint(color, 0.07),
+              borderRadius: px(8),
+              paddingHorizontal: px(16),
+              paddingVertical: px(12),
+            }}
+          >
+            <Text style={[s.label, { color }]}>Bill To</Text>
+            <Text style={{ marginTop: px(2), fontSize: px(15), fontWeight: 600 }}>{v.customer.name}</Text>
+            {v.customer.address && <Text style={s.muted}>{v.customer.address}</Text>}
+            {v.customer.phone && <Text style={s.muted}>Ph: {v.customer.phone}</Text>}
+            {v.customer.gstin && <Text style={{ fontWeight: 500 }}>GSTIN: {v.customer.gstin}</Text>}
+          </View>
+
+          {/* Items */}
+          <View style={{ marginTop: px(24) }}>
+            <View style={[s.row, { backgroundColor: color }]} fixed>
+              <Text style={[cell(COLS.idx), s.th]}>#</Text>
+              <Text style={[cell(), s.th]}>Item</Text>
+              {gst && <Text style={[cell(COLS.hsn), s.th]}>HSN/SAC</Text>}
+              <Text style={[cell(COLS.qty), s.th, right]}>Qty</Text>
+              <Text style={[cell(COLS.rate), s.th, right]}>Rate</Text>
+              {gst && <Text style={[cell(COLS.gst), s.th, right]}>GST</Text>}
+              <Text style={[cell(COLS.amount), s.th, right]}>Amount</Text>
+            </View>
+            {v.items.map((i, idx) => (
+              <View
+                key={i.id}
+                wrap={false}
+                style={[
+                  s.row,
+                  {
+                    backgroundColor: idx % 2 ? tint(color, 0.035) : '#ffffff',
+                    borderBottomWidth: px(1),
+                    borderBottomColor: C.line,
+                  },
+                ]}
+              >
+                <Text style={[cell(COLS.idx), { color: C.faint }]}>{idx + 1}</Text>
+                <Text style={[cell(), { fontWeight: 500 }]}>{i.name}</Text>
+                {gst && <Text style={[cell(COLS.hsn), s.muted]}>{i.hsn}</Text>}
+                <Text style={[cell(COLS.qty), right]}>{Number(i.qty) || 0}</Text>
+                <Text style={[cell(COLS.rate), right]}>{num(i.price)}</Text>
+                {gst && <Text style={[cell(COLS.gst), right]}>{Number(i.gstRate) || 0}%</Text>}
+                <Text style={[cell(COLS.amount), right, { fontWeight: 500 }]}>{num(i.amount)}</Text>
+              </View>
+            ))}
+          </View>
+
+          {/* Totals */}
+          <View style={[s.row, { marginTop: px(20), justifyContent: 'space-between' }]} wrap={false}>
+            <View style={{ flexGrow: 1, flexBasis: 0, marginRight: px(32) }}>
+              <Text style={[s.label, { color: C.faint }]}>Amount in words</Text>
+              <Text style={{ marginTop: px(2), fontWeight: 500 }}>{amountInWords(v.grandTotal)}</Text>
+              {v.notes && (
+                <View style={{ marginTop: px(16) }}>
+                  <Text style={[s.label, { color: C.faint }]}>Notes</Text>
+                  <Text style={[s.muted, { marginTop: px(2) }]}>{v.notes}</Text>
+                </View>
+              )}
+            </View>
+            <View style={{ width: px(290) }}>
+              {v.lines.map(([label, value]) => (
+                <View key={label} style={[s.row, { justifyContent: 'space-between', paddingVertical: px(4) }]}>
+                  <Text style={s.muted}>{label}</Text>
+                  <Text style={{ fontWeight: 500 }}>
+                    {value < 0 ? '- ' : ''}
+                    {num(Math.abs(value))}
+                  </Text>
+                </View>
+              ))}
+              <View
+                style={[
+                  s.row,
+                  {
+                    marginTop: px(8),
+                    backgroundColor: color,
+                    borderRadius: px(8),
+                    paddingHorizontal: px(12),
+                    paddingVertical: px(10),
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                  },
+                ]}
+              >
+                <Text style={{ color: '#ffffff', fontWeight: 600 }}>Grand Total</Text>
+                <Text style={{ color: '#ffffff', fontWeight: 700, fontSize: px(17) }}>₹ {num(v.grandTotal)}</Text>
+              </View>
+            </View>
+          </View>
+
+          <View style={{ flexGrow: 1 }} />
+
+          {/* Bank details, QR, signature */}
+          <View wrap={false}>
+            {v.showFooter && (
+              <View
+                style={[
+                  s.row,
+                  {
+                    marginTop: px(32),
+                    borderTopWidth: px(1),
+                    borderTopColor: C.line,
+                    paddingTop: px(20),
+                    justifyContent: 'space-between',
+                    alignItems: 'flex-end',
+                  },
+                ]}
+              >
+                <View style={{ flexGrow: 1, flexBasis: 0, marginRight: px(24) }}>
+                  {v.bankRows.length > 0 && (
+                    <>
+                      <Text style={[s.label, { color, marginBottom: px(4) }]}>Bank Details</Text>
+                      {v.bankRows.map(([k, val]) => (
+                        <View key={k} style={[s.row, { fontSize: px(12.5) }]}>
+                          <Text style={{ color: C.faint, width: px(100) }}>{k}</Text>
+                          <Text style={{ fontWeight: 500, flexShrink: 1 }}>{val}</Text>
+                        </View>
+                      ))}
+                    </>
+                  )}
+                </View>
+                {images.qr && (
+                  <View style={{ alignItems: 'center', marginRight: px(24) }}>
+                    <Image src={images.qr.src} style={{ width: px(104), height: px(104), objectFit: 'contain' }} />
+                    <Text style={{ marginTop: px(4), fontSize: px(11), fontWeight: 600, color: C.muted }}>Scan to Pay</Text>
+                  </View>
+                )}
+                <View style={{ width: px(170), alignItems: 'center' }}>
+                  {images.signature ? (
+                    <Image src={images.signature.src} style={{ width: images.signature.w, height: images.signature.h }} />
+                  ) : (
+                    <View style={{ height: px(56) }} />
+                  )}
+                  <View
+                    style={{
+                      marginTop: px(4),
+                      width: '100%',
+                      borderTopWidth: px(1),
+                      borderTopColor: C.line2,
+                      paddingTop: px(4),
+                      alignItems: 'center',
+                    }}
+                  >
+                    <Text style={{ fontSize: px(11.5), color: C.muted, textAlign: 'center' }}>For {v.businessName}</Text>
+                    <Text style={{ fontSize: px(11.5), color: C.muted }}>Authorised Signatory</Text>
+                  </View>
+                </View>
+              </View>
+            )}
+
+            {v.terms && (
+              <View style={{ marginTop: px(20), fontSize: px(11.5) }}>
+                <Text style={{ fontWeight: 600, color: C.muted }}>Terms &amp; Conditions</Text>
+                <Text style={{ color: C.faint }}>{v.terms}</Text>
+              </View>
+            )}
+            {v.footerNote && (
+              <Text style={{ marginTop: px(20), textAlign: 'center', fontSize: px(12), fontWeight: 500, color }}>
+                {v.footerNote}
+              </Text>
+            )}
+          </View>
+        </View>
+      </Page>
+    </Document>
+  )
+}

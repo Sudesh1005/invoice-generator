@@ -1,45 +1,50 @@
-// PDF libraries are big, so they load only when someone downloads a PDF.
+// Builds the invoice PDF as real text. The PDF library is big, so it loads only when needed.
+import { createElement } from 'react'
+import QRCode from 'qrcode'
+import { buildView } from './invoiceView'
 
-async function waitForImages(el) {
-  const imgs = [...el.querySelectorAll('img')]
-  await Promise.all(
-    imgs.map((img) =>
-      img.complete && img.naturalWidth
-        ? Promise.resolve()
-        : new Promise((res) => {
-            img.onload = img.onerror = res
-          }),
-    ),
-  )
+/**
+ * PDFs accept only PNG/JPEG, and saved images are WebP.
+ * Re-encode as PNG and size the image to fit a box (in points), keeping its shape.
+ */
+function toPng(dataUrl, boxW, boxH) {
+  if (!dataUrl) return Promise.resolve(null)
+  return new Promise((resolve) => {
+    const img = new Image()
+    img.onload = () => {
+      const c = document.createElement('canvas')
+      c.width = img.naturalWidth
+      c.height = img.naturalHeight
+      c.getContext('2d').drawImage(img, 0, 0)
+      const scale = Math.min(boxW / img.naturalWidth, boxH / img.naturalHeight, 1)
+      resolve({
+        src: c.toDataURL('image/png'),
+        w: img.naturalWidth * scale,
+        h: img.naturalHeight * scale,
+      })
+    }
+    img.onerror = () => resolve(null)
+    img.src = dataUrl
+  })
 }
 
-/** Render an A4-width element (794px) into a jsPDF document, adding pages if it is taller than A4. */
-export async function elementToPdf(el) {
-  const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
-    import('html2canvas-pro'),
-    import('jspdf'),
-  ])
-  await waitForImages(el)
-  const canvas = await html2canvas(el, {
-    scale: 2,
-    backgroundColor: '#ffffff',
-    useCORS: true,
-    logging: false,
-  })
-  const pdf = new jsPDF({ unit: 'mm', format: 'a4', compress: true })
-  const pageW = 210
-  const pageH = 297
-  const imgH = (canvas.height * pageW) / canvas.width
-  const img = canvas.toDataURL('image/jpeg', 0.92)
+const pt = (n) => n * 0.75
 
-  pdf.addImage(img, 'JPEG', 0, 0, pageW, imgH)
-  let remaining = imgH - pageH
-  let offset = 0
-  while (remaining > 1) {
-    offset -= pageH
-    pdf.addPage()
-    pdf.addImage(img, 'JPEG', 0, offset, pageW, imgH)
-    remaining -= pageH
-  }
-  return pdf
+export async function invoicePdfBlob(invoice, template, totals) {
+  const [{ pdf }, { InvoicePdf }] = await Promise.all([
+    import('@react-pdf/renderer'),
+    import('./InvoicePdf.jsx'),
+  ])
+  const v = buildView(invoice, template, totals)
+  const qrSrc =
+    v.qr?.kind === 'upi'
+      ? await QRCode.toDataURL(v.qr.text, { margin: 1, width: 400, errorCorrectionLevel: 'M' })
+      : v.qr?.src
+  const [logo, signature, qr] = await Promise.all([
+    // Same limits as the screen: logo up to 150×80px, signature 160×56px.
+    toPng(v.t.logo, pt(150), pt(80)),
+    toPng(v.t.signature, pt(160), pt(56)),
+    toPng(qrSrc, 1e6, 1e6),
+  ])
+  return pdf(createElement(InvoicePdf, { v, images: { logo, signature, qr } })).toBlob()
 }
