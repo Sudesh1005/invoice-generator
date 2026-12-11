@@ -26,6 +26,7 @@ import {
 import { addDays, money, r2 } from '../lib/utils'
 import { gstPlace, stateLabel } from '../lib/gst'
 import { taxLines } from '../lib/invoiceView'
+import { newPayment, PAY_CHOICES, PAY_MODES, paymentsOf } from '../lib/payments'
 import { ensureVersion, isOutdated, pruneVersions, templateFor } from '../lib/templateVersions'
 
 const DUE_OPTIONS = [
@@ -53,6 +54,14 @@ export default function InvoiceForm({ initial, mode, go }) {
   // Business details this invoice prints: its saved copy when editing, else the template now.
   const business = templateFor(data, inv)
   const totals = useMemo(() => calcTotals(inv), [inv])
+  // Payment taken when the invoice is made (kept in the draft until it is saved).
+  const pay = { type: 'full', amount: '', date: '', mode: '', ...inv.pay }
+  const setPay = (patch) => setInv((p) => ({ ...p, pay: { ...pay, ...p.pay, ...patch } }))
+  // An invoice being edited keeps its payments; they are changed on its own page.
+  const paidBefore = useMemo(
+    () => (mode === 'edit' ? paymentsOf(data, inv.id).reduce((s, p) => r2(s + p.amount), 0) : 0),
+    [mode, data, inv.id],
+  )
   // The same form makes invoices and quotations; each has its own list and number series.
   const kind = kindOf(inv)
   const quote = kind === 'quotation'
@@ -181,6 +190,18 @@ export default function InvoiceForm({ initial, mode, go }) {
       !confirm('This customer has a GSTIN but no address. GST invoices for registered buyers need an address. Save anyway?')
     )
       return
+    // Payment taken now (new invoices only).
+    const payNow = mode === 'create' && !quote ? pay.type : 'none'
+    if (payNow === 'part') {
+      const amt = Number(pay.amount)
+      if (!(amt > 0)) return toast('Enter the amount received', 'error')
+      if (r2(amt) >= totals.grandTotal) return toast('That is the full amount: choose "Full amount" instead', 'error')
+    }
+    if (mode === 'edit' && !quote && paidBefore > totals.grandTotal)
+      return toast(
+        `${money(paidBefore)} is already paid, more than the new total ${money(totals.grandTotal)}. Delete a payment on the invoice page first.`,
+        'error',
+      )
     // Another phone on the same Google account may have used this number: get the latest first.
     await sync.freshen()
     const data = getData() // the latest, including what just came from Drive
@@ -208,8 +229,11 @@ export default function InvoiceForm({ initial, mode, go }) {
     let vid = inv.templateVersionId
     if (!vid || !versions.some((v) => v.vid === vid)) [vid, versions] = ensureVersion(versions, template)
 
+    const { pay: _pay, ...rest } = inv // eslint-disable-line no-unused-vars -- the payment is saved on its own
     const final = {
-      ...inv,
+      ...rest,
+      // Made with a payment choice: an invoice from before payments were tracked has no flag.
+      ...(isNew && !quote ? { payTracked: true } : {}),
       templateVersionId: vid,
       placeOfSupply: inv.gst.enabled ? inv.placeOfSupply || '' : '',
       number,
@@ -226,6 +250,15 @@ export default function InvoiceForm({ initial, mode, go }) {
     await update(listKey, list)
     // The next one gets the number after this one.
     if (fresh) await update('settings', (s) => afterNumberUsed(s, fresh.n, fresh.fy, kind))
+    if (isNew && payNow !== 'none')
+      await update('payments', (l) => [
+        ...l,
+        newPayment(final.id, {
+          amount: payNow === 'full' ? final.total : pay.amount,
+          date: payNow === 'full' ? final.date : pay.date || final.date,
+          mode: pay.mode,
+        }),
+      ])
     // Made from a quotation: that quotation is now converted, and points at this invoice.
     if (source)
       await update('quotations', (qs) =>
@@ -637,6 +670,79 @@ export default function InvoiceForm({ initial, mode, go }) {
           </Field>
         </div>
       </Card>
+
+      {/* Payment: taken now (new invoice) or what was paid so far (edit) */}
+      {!quote && mode === 'create' && (
+        <Card title="Payment" subtitle="Did the customer pay for this invoice?">
+          <div className="grid grid-cols-3 gap-1 rounded-lg bg-slate-100 p-1" role="group" aria-label="Payment">
+            {PAY_CHOICES.map(([v, label]) => (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={pay.type === v}
+                onClick={() => setPay({ type: v })}
+                className={`rounded-md px-2 py-2 text-sm font-medium transition ${
+                  pay.type === v ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {pay.type === 'part' && (
+            <div className="mt-3 grid grid-cols-2 gap-3">
+              <Field label="Amount received (₹)" className="col-span-2 sm:col-span-1">
+                <input
+                  className="input"
+                  type="number"
+                  inputMode="decimal"
+                  min="0"
+                  step="any"
+                  placeholder="0.00"
+                  value={pay.amount}
+                  onChange={(e) => setPay({ amount: e.target.value })}
+                />
+              </Field>
+              <Field label="Payment date">
+                <input
+                  className="input"
+                  type="date"
+                  value={pay.date || inv.date}
+                  onChange={(e) => setPay({ date: e.target.value })}
+                />
+              </Field>
+            </div>
+          )}
+          {pay.type !== 'none' && (
+            <Field label="Mode (optional)" className="mt-3">
+              <select className="input" value={pay.mode} onChange={(e) => setPay({ mode: e.target.value })}>
+                <option value="">—</option>
+                {PAY_MODES.map((m) => (
+                  <option key={m}>{m}</option>
+                ))}
+              </select>
+            </Field>
+          )}
+          <div className="mt-3 flex justify-between rounded-lg bg-slate-50 px-3 py-2 text-sm">
+            <span className="text-slate-600">Balance after this</span>
+            <span className="font-semibold text-slate-900">
+              {money(
+                pay.type === 'full'
+                  ? 0
+                  : pay.type === 'part'
+                    ? Math.max(0, r2(totals.grandTotal - (Number(pay.amount) || 0)))
+                    : totals.grandTotal,
+              )}
+            </span>
+          </div>
+        </Card>
+      )}
+      {!quote && mode === 'edit' && paidBefore > 0 && (
+        <div className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600 ring-1 ring-slate-200">
+          Paid so far: <b className="text-slate-900">{money(paidBefore)}</b>. Add or remove payments on the invoice
+          page.
+        </div>
+      )}
 
       {/* Summary */}
       <Card title="Summary">

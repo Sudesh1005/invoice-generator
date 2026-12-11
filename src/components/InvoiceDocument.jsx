@@ -11,8 +11,8 @@ const A4_HEIGHT = 1123
  * The invoice as shown on screen, laid out at A4 size.
  * The downloaded PDF is drawn by lib/InvoicePdf.jsx with the same layout: change both together.
  */
-const InvoiceDocument = forwardRef(function InvoiceDocument({ invoice, template, totals }, ref) {
-  const v = buildView(invoice, template, totals)
+const InvoiceDocument = forwardRef(function InvoiceDocument({ invoice, template, totals, paid = 0 }, ref) {
+  const v = buildView(invoice, template, totals, paid)
   const { t, color, gst } = v
   const qr = useQrSize(v)
 
@@ -213,6 +213,15 @@ const InvoiceDocument = forwardRef(function InvoiceDocument({ invoice, template,
               <span className="font-semibold">Grand Total</span>
               <span className="text-[17px] font-bold">₹ {num(v.grandTotal)}</span>
             </div>
+            {v.payLines.map(([label, value]) => (
+              <div
+                key={label}
+                className={`flex justify-between px-3 pt-1.5 ${label === 'Balance Due' ? 'font-semibold text-slate-900' : 'text-slate-600'}`}
+              >
+                <span>{label}</span>
+                <span className={label === 'Balance Due' ? '' : 'font-medium text-slate-800'}>₹ {num(value)}</span>
+              </div>
+            ))}
           </div>
         </div>
 

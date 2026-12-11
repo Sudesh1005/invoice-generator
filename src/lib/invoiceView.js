@@ -40,7 +40,8 @@ export function taxLines(totals) {
   return lines.length ? lines : [[totals.intra ? 'CGST + SGST' : 'IGST', 0]]
 }
 
-export function buildView(invoice, template, totals) {
+/** `paid`: money received so far for this invoice (shown as Paid / Balance Due). */
+export function buildView(invoice, template, totals, paid = 0) {
   const t = template || {}
   const bank = t.bank || {}
   const c = customerDetails(invoice.customer)
@@ -141,6 +142,16 @@ export function buildView(invoice, template, totals) {
     lines,
     taxTable,
     grandTotal: totals.grandTotal,
+    // Under the Grand Total, once something is paid: "Paid" and "Balance Due", or "Paid in full".
+    payLines:
+      !quote && paid > 0 && invoice.status !== 'cancelled'
+        ? Math.round((totals.grandTotal - paid) * 100) <= 0
+          ? [['Paid in full', paid]]
+          : [
+              ['Paid', paid],
+              ['Balance Due', Math.round((totals.grandTotal - paid) * 100) / 100],
+            ]
+        : [],
     notes: invoice.notes?.trim() || '',
     qr,
     bankRows,

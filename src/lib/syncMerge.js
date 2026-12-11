@@ -4,7 +4,7 @@
 // "deleted at" time in `tombs`, so two phones can be merged record by record: the newer
 // change wins, and a delete wins over changes made before it.
 
-export const SYNC_KEYS = ['templates', 'templateVersions', 'invoices', 'quotations', 'products', 'customers', 'settings']
+export const SYNC_KEYS = ['templates', 'templateVersions', 'invoices', 'quotations', 'payments', 'products', 'customers', 'settings']
 const LISTS = SYNC_KEYS.filter((k) => k !== 'settings')
 // Lists shown newest first: records that only the other phone has go to the top.
 const NEWEST_FIRST = new Set(['invoices', 'quotations', 'customers'])
@@ -18,6 +18,8 @@ export const ID_OF = {
   templateVersions: (x) => x?.vid,
   invoices: (x) => x?.id,
   quotations: (x) => x?.id,
+  // Each payment is its own record, so payments added on two phones are both kept.
+  payments: (x) => x?.id,
   products: byName,
   customers: byName,
 }

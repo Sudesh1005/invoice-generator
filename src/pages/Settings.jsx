@@ -7,7 +7,7 @@ import { DriveCard } from '../components/DriveUI'
 import { cleanPrefix, fyOf, fyReset, MAX_NUMBER_LENGTH, nextNumberFor } from '../lib/invoice'
 import { downloadBlob, formatBytes, sizeOf, today } from '../lib/utils'
 
-const BACKUP_KEYS = ['templates', 'templateVersions', 'invoices', 'quotations', 'products', 'customers', 'settings']
+const BACKUP_KEYS = ['templates', 'templateVersions', 'invoices', 'quotations', 'payments', 'products', 'customers', 'settings']
 
 export default function Settings({ go }) {
   const { data, update, replaceAll, toast } = useStore()
@@ -41,7 +41,7 @@ export default function Settings({ go }) {
       if (json?.app !== 'invoice-generator' || typeof json.data !== 'object')
         throw new Error('This is not an Invoice Generator backup file')
       const d = json.data
-      const summary = `${d.templates?.length ?? 0} templates, ${d.invoices?.length ?? 0} invoices, ${d.quotations?.length ?? 0} quotations`
+      const summary = `${d.templates?.length ?? 0} templates, ${d.invoices?.length ?? 0} invoices, ${d.quotations?.length ?? 0} quotations, ${d.payments?.length ?? 0} payments`
       const where = sync.connected ? ' on this phone and in Google Drive' : ' in the app'
       if (!confirm(`Restore ${summary}?\n\nThis REPLACES everything currently${where}.`)) return
       await replaceAll({ ...d, draft: null })

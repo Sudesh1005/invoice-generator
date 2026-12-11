@@ -261,6 +261,15 @@ export function InvoicePdf({ v, images, qrSize }) {
                 <Text style={{ color: '#ffffff', fontWeight: 600 }}>Grand Total</Text>
                 <Text style={{ color: '#ffffff', fontWeight: 700, fontSize: px(17) }}>₹ {num(v.grandTotal)}</Text>
               </View>
+              {v.payLines.map(([label, value]) => {
+                const due = label === 'Balance Due'
+                return (
+                  <View key={label} style={[s.row, { justifyContent: 'space-between', paddingHorizontal: px(12), paddingTop: px(6) }]}>
+                    <Text style={due ? { fontWeight: 600 } : s.muted}>{label}</Text>
+                    <Text style={{ fontWeight: due ? 600 : 500 }}>₹ {num(value)}</Text>
+                  </View>
+                )
+              })}
             </View>
           </View>
           </View>

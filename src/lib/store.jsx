@@ -14,7 +14,7 @@ import {
 } from './syncMerge'
 
 // Everything is kept in the browser's IndexedDB, one key per collection.
-export const STORE_KEYS = ['templates', 'templateVersions', 'invoices', 'quotations', 'products', 'customers', 'settings', 'draft']
+export const STORE_KEYS = ['templates', 'templateVersions', 'invoices', 'quotations', 'payments', 'products', 'customers', 'settings', 'draft']
 
 export const DEFAULT_SETTINGS = {
   prefix: 'INV-',
@@ -29,6 +29,7 @@ const DEFAULTS = {
   templateVersions: [],
   invoices: [],
   quotations: [],
+  payments: [],
   products: [],
   customers: [],
   settings: DEFAULT_SETTINGS,
@@ -38,7 +39,7 @@ const DEFAULTS = {
 function normalize(src) {
   const d = {}
   for (const k of STORE_KEYS) d[k] = src?.[k] ?? DEFAULTS[k]
-  for (const k of ['templates', 'templateVersions', 'invoices', 'quotations', 'products', 'customers'])
+  for (const k of ['templates', 'templateVersions', 'invoices', 'quotations', 'payments', 'products', 'customers'])
     if (!Array.isArray(d[k])) d[k] = []
   d.settings = { ...DEFAULT_SETTINGS, ...(d.settings || {}) }
   const migrated = migrateInvoices(d.invoices, d.templates, d.templateVersions)

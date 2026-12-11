@@ -32,12 +32,12 @@ function toPng(dataUrl, boxW, boxH) {
 
 const pt = (n) => n * 0.75
 
-export async function invoicePdfBlob(invoice, template, totals) {
+export async function invoicePdfBlob(invoice, template, totals, paid = 0) {
   const [{ pdf }, { InvoicePdf }] = await Promise.all([
     import('@react-pdf/renderer'),
     import('./InvoicePdf.jsx'),
   ])
-  const v = buildView(invoice, template, totals)
+  const v = buildView(invoice, template, totals, paid)
   const qrSrc =
     v.qr?.kind === 'upi'
       ? await QRCode.toDataURL(v.qr.text, { margin: 0, width: 400, errorCorrectionLevel: 'M' })

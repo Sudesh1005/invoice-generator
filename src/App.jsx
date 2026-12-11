@@ -5,6 +5,7 @@ import { newInvoice } from './lib/invoice'
 import InvoiceForm from './pages/InvoiceForm'
 import Preview from './pages/Preview'
 import History from './pages/History'
+import CustomerDues from './pages/Dues'
 import Templates from './pages/Templates'
 import TemplateEditor from './pages/TemplateEditor'
 import Settings from './pages/Settings'
@@ -27,7 +28,7 @@ const NAV = [
   ['templates', 'Templates', 'layout'],
   ['settings', 'Settings', 'sliders'],
 ]
-const NAV_OF = { preview: 'history', edit: 'history', template: 'templates', customers: 'settings' }
+const NAV_OF = { preview: 'history', edit: 'history', dues: 'history', template: 'templates', customers: 'settings' }
 
 export default function App() {
   const { data } = useStore()
@@ -78,7 +79,16 @@ export default function App() {
         break
       }
       case 'history':
-        page = <History key={route.id || 'invoices'} tab={route.id === 'quotations' ? 'quotations' : 'invoices'} go={go} />
+        page = (
+          <History
+            key={route.id || 'invoices'}
+            tab={['quotations', 'dues'].includes(route.id) ? route.id : 'invoices'}
+            go={go}
+          />
+        )
+        break
+      case 'dues':
+        page = <CustomerDues key={route.id} id={route.id} go={go} />
         break
       case 'templates':
         page = <Templates go={go} />

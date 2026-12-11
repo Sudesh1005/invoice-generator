@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import InvoiceDocument from '../components/InvoiceDocument'
 import Icon from '../components/Icon'
-import { Empty, Scaled } from '../components/ui'
+import { Empty, Field, Scaled } from '../components/ui'
 import { useStore } from '../lib/store'
 import {
   calcTotals,
@@ -18,6 +18,7 @@ import {
 import { addDays, downloadBlob, fmtDate, money, safeFileName, today, uid } from '../lib/utils'
 import { invoicePdfBlob } from '../lib/pdf'
 import { pruneVersions, templateFor } from '../lib/templateVersions'
+import { newPayment, PAY_MODES, PAY_STATUS, paymentsOf, payState } from '../lib/payments'
 
 // eslint-disable-next-line no-unused-vars
 const withoutCancel = ({ status, cancelledAt, cancelReason, ...rest }) => rest
@@ -31,6 +32,8 @@ export default function Preview({ id, go }) {
   const template = templateFor(data, doc)
   const totals = useMemo(() => (doc ? calcTotals(doc) : null), [doc])
   const [busy, setBusy] = useState('')
+  const payments = useMemo(() => (doc ? paymentsOf(data, doc.id) : []), [data, doc])
+  const paid = payments.reduce((s, p) => Math.round((s + p.amount) * 100) / 100, 0)
 
   if (!doc)
     return (
@@ -52,7 +55,7 @@ export default function Preview({ id, go }) {
   const locked = cancelled || converted // cannot be edited any more
   const fileName = `${safeFileName(doc.number)}${doc.customer?.name ? '_' + safeFileName(doc.customer.name) : ''}${cancelled ? '_CANCELLED' : ''}.pdf`
 
-  const makeBlob = () => invoicePdfBlob(doc, template, totals)
+  const makeBlob = () => invoicePdfBlob(doc, template, totals, quote ? 0 : paid)
 
   const download = async () => {
     setBusy('download')
@@ -107,7 +110,7 @@ export default function Preview({ id, go }) {
   // It is cancelled instead: kept, marked CANCELLED, and its number is not used again.
   const cancel = () => {
     const reason = prompt(
-      `Cancel invoice ${doc.number}?\n\nIt stays in History marked CANCELLED, and its number is not used again.\n\nReason (optional):`,
+      `Cancel invoice ${doc.number}?\n\nIt stays in History marked CANCELLED, and its number is not used again.${paid ? `\n\n${money(paid)} received for it stays recorded, but is left out of Dues.` : ''}\n\nReason (optional):`,
       '',
     )
     if (reason === null) return
@@ -227,6 +230,8 @@ export default function Preview({ id, go }) {
         </div>
       )}
 
+      {!quote && <PaymentsCard doc={doc} payments={payments} paid={paid} />}
+
       {!template && (
         <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800 ring-1 ring-amber-200">
           The template for this {word.toLowerCase()} was deleted. Tap Edit and choose another template.
@@ -253,7 +258,7 @@ export default function Preview({ id, go }) {
 
       <div className="mx-auto max-w-[794px] overflow-hidden rounded-lg bg-white shadow-lg ring-1 ring-slate-200">
         <Scaled>
-          <InvoiceDocument invoice={doc} template={template} totals={totals} />
+          <InvoiceDocument invoice={doc} template={template} totals={totals} paid={quote ? 0 : paid} />
         </Scaled>
       </div>
 
@@ -274,6 +279,135 @@ export default function Preview({ id, go }) {
       >
         <Icon name="plus" className="h-4 w-4" /> Create another {word.toLowerCase()}
       </button>
+    </div>
+  )
+}
+
+export function PayTag({ status }) {
+  const [label, cls] = PAY_STATUS[status] || PAY_STATUS.unpaid
+  return <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ${cls}`}>{label}</span>
+}
+
+/** Money received for an invoice: what is paid, what is left, each payment, and adding one. */
+function PaymentsCard({ doc, payments, paid }) {
+  const { update, toast } = useStore()
+  const st = payState(doc, paid)
+  const [form, setForm] = useState(null)
+  const cancelled = st.status === 'cancelled'
+  const pct = st.total > 0 ? Math.min(100, (paid / st.total) * 100) : 0
+
+  const open = () => setForm({ amount: String(st.balance), date: today(), mode: '', note: '' })
+  const add = () => {
+    const amt = Math.round((Number(form.amount) || 0) * 100) / 100
+    if (!(amt > 0)) return toast('Enter the amount received', 'error')
+    if (amt > st.balance) return toast(`Only ${money(st.balance)} is left to pay`, 'error')
+    if (!form.date) return toast('Choose the payment date', 'error')
+    update('payments', (l) => [...l, newPayment(doc.id, { ...form, amount: amt })])
+    setForm(null)
+    toast(amt === st.balance ? 'Payment added. Paid in full' : `Payment added. Balance ${money(st.balance - amt)}`)
+  }
+  const remove = (p) => {
+    if (!confirm(`Delete the payment of ${money(p.amount)} on ${fmtDate(p.date)}?`)) return
+    update('payments', (l) => l.filter((x) => x.id !== p.id))
+    toast('Payment deleted')
+  }
+
+  return (
+    <div className="card space-y-3">
+      <div className="flex items-center justify-between">
+        <h2 className="font-semibold text-slate-900">Payments</h2>
+        <PayTag status={st.status} />
+      </div>
+      <dl className="space-y-1 text-sm">
+        <div className="flex justify-between text-slate-600">
+          <dt>Total</dt>
+          <dd className="font-medium text-slate-800">{money(st.total)}</dd>
+        </div>
+        <div className="flex justify-between text-slate-600">
+          <dt>Paid</dt>
+          <dd className="font-medium text-emerald-700">{money(paid)}</dd>
+        </div>
+        <div className="flex justify-between text-base font-bold text-slate-900">
+          <dt>Balance</dt>
+          <dd>{money(st.balance)}</dd>
+        </div>
+      </dl>
+      <div className="h-2 overflow-hidden rounded-full bg-slate-100" aria-hidden>
+        <div className="h-full rounded-full bg-emerald-500" style={{ width: `${pct}%` }} />
+      </div>
+      {st.status === 'overdue' && <p className="text-sm text-rose-700">Due on {fmtDate(doc.dueDate)}, not fully paid yet.</p>}
+
+      {payments.length > 0 && (
+        <ul className="divide-y divide-slate-100 rounded-lg ring-1 ring-slate-200" aria-label="Payment history">
+          {payments.map((p) => (
+            <li key={p.id} className="flex items-center gap-3 px-3 py-2 text-sm">
+              <div className="min-w-0 flex-1">
+                <div className="font-medium text-slate-900">{fmtDate(p.date)}</div>
+                {(p.mode || p.note) && (
+                  <div className="truncate text-xs text-slate-500">{[p.mode, p.note].filter(Boolean).join(' · ')}</div>
+                )}
+              </div>
+              <div className="font-semibold text-slate-900">{money(p.amount)}</div>
+              <button
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                onClick={() => remove(p)}
+                aria-label={`Delete payment of ${money(p.amount)} on ${fmtDate(p.date)}`}
+              >
+                <Icon name="trash" className="h-4 w-4" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {cancelled ? (
+        <p className="text-sm text-slate-500">This invoice is cancelled: no more payments can be added.</p>
+      ) : form ? (
+        <div className="space-y-3 rounded-lg bg-slate-50 p-3 ring-1 ring-slate-200">
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Amount (₹)">
+              <input
+                className="input"
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="any"
+                autoFocus
+                value={form.amount}
+                onChange={(e) => setForm({ ...form, amount: e.target.value })}
+              />
+            </Field>
+            <Field label="Date">
+              <input className="input" type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />
+            </Field>
+            <Field label="Mode (optional)">
+              <select className="input" value={form.mode} onChange={(e) => setForm({ ...form, mode: e.target.value })}>
+                <option value="">—</option>
+                {PAY_MODES.map((m) => (
+                  <option key={m}>{m}</option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Note (optional)">
+              <input className="input" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
+            </Field>
+          </div>
+          <div className="flex gap-2">
+            <button className="btn-primary flex-1" onClick={add}>
+              <Icon name="check" className="h-4 w-4" /> Save payment
+            </button>
+            <button className="btn-ghost" onClick={() => setForm(null)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : (
+        st.balance > 0 && (
+          <button className="btn-secondary w-full" onClick={open}>
+            <Icon name="plus" className="h-4 w-4" /> Add payment
+          </button>
+        )
+      )}
     </div>
   )
 }

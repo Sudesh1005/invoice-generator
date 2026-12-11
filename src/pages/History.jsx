@@ -4,14 +4,33 @@ import { Empty, PageTitle, Segmented } from '../components/ui'
 import { useStore } from '../lib/store'
 import { calcTotals, isCancelled, newInvoice, quoteStatus } from '../lib/invoice'
 import { fmtDate, money } from '../lib/utils'
-import { StatusTag } from './Preview'
+import { isDue, newPayment, oldUnpaid, paidByInvoice, payState } from '../lib/payments'
+import { PayTag, StatusTag } from './Preview'
+import { DuesList } from './Dues'
 
-/** Saved invoices and quotations, each in its own tab. */
+const SHOW = [
+  ['all', 'All'],
+  ['unpaid', 'Unpaid'],
+  ['paid', 'Paid'],
+]
+
+/** Saved invoices and quotations, each in its own tab, and what customers still owe (Dues). */
 export default function History({ go, tab = 'invoices' }) {
-  const { data, update } = useStore()
+  const { data, update, toast } = useStore()
   const [q, setQ] = useState('')
+  const [show, setShow] = useState('all')
   const quotes = tab === 'quotations'
-  const all = quotes ? data.quotations : data.invoices
+  const dues = tab === 'dues'
+  const paidMap = useMemo(() => paidByInvoice(data.payments), [data.payments])
+  const stateOf = (i) => payState(i, paidMap.get(i.id) || 0)
+  const all = useMemo(() => {
+    const src = quotes ? data.quotations : data.invoices
+    if (quotes || show === 'all') return src
+    return src.filter((i) => {
+      const st = payState(i, paidMap.get(i.id) || 0).status
+      return show === 'paid' ? st === 'paid' : isDue(st)
+    })
+  }, [quotes, show, data.quotations, data.invoices, paidMap])
 
   const list = useMemo(() => {
     const s = q.trim().toLowerCase()
@@ -29,6 +48,21 @@ export default function History({ go, tab = 'invoices' }) {
   // Cancelled invoices stay in the list but are not part of the total.
   const total = list.reduce((sum, i) => sum + (isCancelled(i) ? 0 : amount(i)), 0)
   const open = list.filter((i) => ['open', 'accepted'].includes(quoteStatus(i))).length
+  const pending = data.invoices.reduce((sum, i) => sum + (isDue(stateOf(i).status) ? stateOf(i).balance : 0), 0)
+
+  // Invoices from before payments were tracked show as Unpaid. Settle them once, or keep them.
+  const old = quotes || dues || data.settings.oldInvoicesSettled ? [] : oldUnpaid(data)
+  const settleOld = (markPaid) => {
+    if (markPaid) {
+      if (!confirm(`Mark ${old.length} old invoice${old.length === 1 ? '' : 's'} as paid in full?`)) return
+      update('payments', (l) => [
+        ...l,
+        ...old.map((i) => newPayment(i.id, { amount: stateOf(i).total, date: i.date, note: 'Marked paid (old invoice)' })),
+      ])
+    }
+    update('settings', (st) => ({ ...st, oldInvoicesSettled: true }))
+    toast(markPaid ? `${old.length} old invoice${old.length === 1 ? '' : 's'} marked as paid` : 'Old invoices kept as unpaid')
+  }
 
   const create = () => {
     if (quotes) update('draft', newInvoice(data, 'quotation'))
@@ -53,18 +87,57 @@ export default function History({ go, tab = 'invoices' }) {
         subtitle={
           quotes
             ? `${n} quotation${n === 1 ? '' : 's'} · ${open} open`
-            : `${n} invoice${n === 1 ? '' : 's'} · ${money(total)}`
+            : dues
+              ? `Pending ${money(pending)}`
+              : `${n} invoice${n === 1 ? '' : 's'} · ${money(total)}${pending > 0 ? ` · Pending ${money(pending)}` : ''}`
         }
       />
       <Segmented
         value={tab}
-        onChange={(v) => v !== tab && go(v === 'quotations' ? 'history/quotations' : 'history')}
+        onChange={(v) => v !== tab && go(v === 'invoices' ? 'history' : `history/${v}`)}
         options={[
           ['invoices', `Invoices (${data.invoices.length})`],
           ['quotations', `Quotations (${data.quotations.length})`],
+          ['dues', 'Dues'],
         ]}
       />
-      {all.length > 0 && (
+      {old.length > 0 && (
+        <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200">
+          <div className="font-semibold">
+            {old.length} older invoice{old.length === 1 ? '' : 's'} show{old.length === 1 ? 's' : ''} as Unpaid
+          </div>
+          <p className="mt-0.5 text-amber-800">
+            {old.length === 1 ? 'It was' : 'They were'} made before payments were tracked. If they are already paid, mark
+            them paid in one go.
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button className="btn-primary" onClick={() => settleOld(true)}>
+              <Icon name="check" className="h-4 w-4" /> Mark all old invoices as paid
+            </button>
+            <button className="btn-ghost" onClick={() => settleOld(false)}>
+              Keep as unpaid
+            </button>
+          </div>
+        </div>
+      )}
+      {dues && <DuesList go={go} />}
+      {!quotes && !dues && data.invoices.length > 0 && (
+        <div className="flex gap-2" role="group" aria-label="Show">
+          {SHOW.map(([v, label]) => (
+            <button
+              key={v}
+              aria-pressed={show === v}
+              onClick={() => setShow(v)}
+              className={`rounded-full px-3 py-1 text-sm font-medium ring-1 ${
+                show === v ? 'bg-indigo-600 text-white ring-indigo-600' : 'bg-white text-slate-600 ring-slate-200'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {!dues && (quotes ? data.quotations : data.invoices).length > 0 && (
         <div className="relative">
           <Icon name="search" className="pointer-events-none absolute top-3 left-3 h-5 w-5 text-slate-400" />
           <input
@@ -75,7 +148,7 @@ export default function History({ go, tab = 'invoices' }) {
           />
         </div>
       )}
-      {!all.length ? (
+      {dues ? null : !(quotes ? data.quotations : data.invoices).length ? (
         <div className="card text-center">
           <p className="text-sm text-slate-500">
             {quotes
@@ -110,14 +183,23 @@ export default function History({ go, tab = 'invoices' }) {
                   ) : isCancelled(inv) ? (
                     <div className="text-xs font-semibold text-rose-600">Cancelled</div>
                   ) : (
-                    inv.gst?.enabled && <div className="text-xs text-emerald-600">GST</div>
+                    <div className="flex items-center justify-end gap-1.5">
+                      {isDue(stateOf(inv).status) && stateOf(inv).paid > 0 && (
+                        <span className="text-xs text-slate-500">Bal {money(stateOf(inv).balance)}</span>
+                      )}
+                      <PayTag status={stateOf(inv).status} />
+                    </div>
                   )}
                 </div>
                 <Icon name="back" className="h-4 w-4 rotate-180 text-slate-400" />
               </div>
             </button>
           ))}
-          {!list.length && <p className="p-6 text-center text-sm text-slate-500">No match for "{q}"</p>}
+          {!list.length && (
+            <p className="p-6 text-center text-sm text-slate-500">
+              {q ? `No match for "${q}"` : show === 'paid' ? 'No paid invoices yet.' : 'Nothing unpaid.'}
+            </p>
+          )}
         </div>
       )}
     </div>
