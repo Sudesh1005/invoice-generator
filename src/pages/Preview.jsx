@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import InvoiceDocument from '../components/InvoiceDocument'
 import Icon from '../components/Icon'
 import { Empty, Field, Scaled } from '../components/ui'
+import { RemindedNote, WhatsAppButton } from './Dues'
 import { useStore } from '../lib/store'
 import {
   calcTotals,
@@ -336,6 +337,12 @@ function PaymentsCard({ doc, payments, paid }) {
         <div className="h-full rounded-full bg-emerald-500" style={{ width: `${pct}%` }} />
       </div>
       {st.status === 'overdue' && <p className="text-sm text-rose-700">Due on {fmtDate(doc.dueDate)}, not fully paid yet.</p>}
+      {!cancelled && st.balance > 0 && (
+        <div className="flex items-center justify-between gap-2">
+          <RemindedNote name={doc.customer?.name || 'No customer'} />
+          <WhatsAppButton name={doc.customer?.name?.trim() || 'Customer'} rows={[{ inv: doc, balance: st.balance }]} />
+        </div>
+      )}
 
       {payments.length > 0 && (
         <ul className="divide-y divide-slate-100 rounded-lg ring-1 ring-slate-200" aria-label="Payment history">

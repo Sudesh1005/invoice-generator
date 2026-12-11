@@ -91,3 +91,48 @@ export function oldUnpaid(data) {
   const paid = paidByInvoice(data.payments)
   return data.invoices.filter((i) => !i.payTracked && !isCancelled(i) && !paid.get(i.id))
 }
+
+// ---------- WhatsApp reminders ----------
+
+/** ₹2,000 or ₹2,000.50: no ".00" in a chat message. */
+const rupees = (n) => '₹' + (Number(n) || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })
+/** "05 Dec" */
+const shortDate = (iso) =>
+  iso ? new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) : ''
+
+/**
+ * "Hi, Ravi Stores, INV-0001 (05 Dec) balance ₹2,000 pending."
+ * More bills: "Hi, Ravi Stores, INV-0001 (05 Dec) balance ₹2,000, INV-0003 (11 Dec) balance ₹800 pending."
+ * rows: [{ inv, balance }], oldest first.
+ */
+export function reminderText(name, rows) {
+  const bills = [...rows]
+    .sort((a, b) => (a.inv.date || '').localeCompare(b.inv.date || ''))
+    .map(({ inv, balance }) => `${inv.number}${inv.date ? ` (${shortDate(inv.date)})` : ''} balance ${rupees(balance)}`)
+  return `Hi, ${name}, ${bills.join(', ')} pending.`
+}
+
+/** wa.me link with the message; Indian 10-digit numbers get 91 in front. No number: WhatsApp asks whom to send to. */
+export function whatsappLink(phone, text) {
+  let d = String(phone || '').replace(/\D/g, '')
+  if (d.length === 11 && d.startsWith('0')) d = d.slice(1)
+  if (d.length === 10) d = '91' + d
+  return `https://wa.me/${d.length >= 11 ? d : ''}?text=${encodeURIComponent(text)}`
+}
+
+/** The customer's phone: from their latest invoice, else from the saved customer. */
+export function phoneOf(data, name) {
+  const key = (name || '').trim().toLowerCase()
+  const inv = [...data.invoices]
+    .filter((i) => (i.customer?.name || '').trim().toLowerCase() === key && i.customer?.phone?.trim())
+    .sort((a, b) => (b.date || '').localeCompare(a.date || ''))[0]
+  return inv?.customer.phone || data.customers.find((c) => c.name.trim().toLowerCase() === key)?.phone || ''
+}
+
+/** "Reminded today" / "Reminded 3 days ago", from the time a reminder was last opened. */
+export function remindedText(t, now = Date.now()) {
+  if (!t) return ''
+  const day = (x) => Math.floor((x - new Date(x).getTimezoneOffset() * 6e4) / 864e5)
+  const n = day(now) - day(t)
+  return n <= 0 ? 'Reminded today' : n === 1 ? 'Reminded yesterday' : `Reminded ${n} days ago`
+}

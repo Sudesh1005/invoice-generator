@@ -1,5 +1,6 @@
 const PATHS = {
   plus: 'M12 5v14M5 12h14',
+  chat: 'M21 12a8.5 8.5 0 0 1-12.6 7.4L3 21l1.6-5.2A8.5 8.5 0 1 1 21 12z',
   trash: 'M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6',
   download: 'M12 3v12M7 10l5 5 5-5M5 21h14',
   share: 'M4 12v8h16v-8M12 3v13M7 8l5-5 5 5',

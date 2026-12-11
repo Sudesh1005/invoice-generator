@@ -2,11 +2,45 @@ import { useMemo } from 'react'
 import Icon from '../components/Icon'
 import { Empty } from '../components/ui'
 import { useStore } from '../lib/store'
-import { duesByCustomer, paidByInvoice, payState } from '../lib/payments'
+import { duesByCustomer, paidByInvoice, payState, phoneOf, remindedText, reminderText, whatsappLink } from '../lib/payments'
 import { fmtDate, money } from '../lib/utils'
 import { PayTag } from './Preview'
 
 const keyOf = (name) => (name?.trim() || 'No customer').toLowerCase()
+
+/**
+ * Opens WhatsApp with "Hi, <name>, INV-0001 (05 Dec) balance ₹2,000 pending." ready to send,
+ * and notes when the customer was last reminded.
+ * rows: the unpaid invoices to list, [{ inv, balance }].
+ */
+export function WhatsAppButton({ name, rows, compact = false }) {
+  const { data, update } = useStore()
+  const key = keyOf(name)
+  const href = whatsappLink(phoneOf(data, name), reminderText(name, rows))
+  const mark = () => update('settings', (s) => ({ ...s, reminded: { ...(s.reminded || {}), [key]: Date.now() } }))
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={mark}
+      aria-label={`WhatsApp reminder to ${name}`}
+      className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg font-semibold text-white bg-[#25D366] hover:bg-[#1ebe5b] ${
+        compact ? 'p-2' : 'px-3 py-2 text-sm'
+      }`}
+    >
+      <Icon name="chat" className="h-4 w-4" />
+      {!compact && 'WhatsApp'}
+    </a>
+  )
+}
+
+/** "Reminded 3 days ago", if a reminder was sent to this customer. */
+export function RemindedNote({ name, className = '' }) {
+  const { data } = useStore()
+  const text = remindedText(data.settings.reminded?.[keyOf(name)])
+  return text ? <span className={`text-xs text-slate-500 ${className}`}>{text}</span> : null
+}
 
 /** The Dues tab in History: customers who still owe money, largest balance first. */
 export function DuesList({ go }) {
@@ -29,23 +63,26 @@ export function DuesList({ go }) {
       </div>
       <div className="card divide-y divide-slate-100 p-0">
         {groups.map((g) => (
-          <button
-            key={g.key}
-            onClick={() => go(`dues/${encodeURIComponent(g.key)}`)}
-            className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left hover:bg-slate-50"
-          >
-            <div className="min-w-0">
-              <div className="truncate font-semibold text-slate-900">{g.name}</div>
-              <div className="text-sm text-slate-500">
-                {g.invoices.length} bill{g.invoices.length === 1 ? '' : 's'}
-                {g.overdue > 0 && <span className="text-rose-600"> · {g.overdue} overdue</span>}
+          <div key={g.key} className="flex items-center gap-2 pr-3 hover:bg-slate-50">
+            <button
+              onClick={() => go(`dues/${encodeURIComponent(g.key)}`)}
+              className="flex min-w-0 flex-1 items-center justify-between gap-3 py-3.5 pl-4 text-left"
+            >
+              <div className="min-w-0">
+                <div className="truncate font-semibold text-slate-900">{g.name}</div>
+                <div className="text-sm text-slate-500">
+                  {g.invoices.length} bill{g.invoices.length === 1 ? '' : 's'}
+                  {g.overdue > 0 && <span className="text-rose-600"> · {g.overdue} overdue</span>}
+                </div>
+                <RemindedNote name={g.name} className="block" />
               </div>
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <div className="font-semibold text-slate-900">{money(g.balance)}</div>
-              <Icon name="back" className="h-4 w-4 rotate-180 text-slate-400" />
-            </div>
-          </button>
+              <div className="flex shrink-0 items-center gap-2">
+                <div className="font-semibold text-slate-900">{money(g.balance)}</div>
+                <Icon name="back" className="h-4 w-4 rotate-180 text-slate-400" />
+              </div>
+            </button>
+            <WhatsAppButton name={g.name} rows={g.invoices} compact />
+          </div>
         ))}
       </div>
     </>
@@ -104,9 +141,17 @@ export default function CustomerDues({ id, go }) {
         </div>
       </div>
 
-      <div className="flex items-center justify-between rounded-xl bg-amber-50 px-4 py-3 ring-1 ring-amber-200">
-        <span className="text-sm font-medium text-amber-800">Balance to collect</span>
-        <span className="text-lg font-bold text-amber-900">{money(view.balance)}</span>
+      <div className="rounded-xl bg-amber-50 px-4 py-3 ring-1 ring-amber-200">
+        <div className="flex items-center justify-between">
+          <span className="text-sm font-medium text-amber-800">Balance to collect</span>
+          <span className="text-lg font-bold text-amber-900">{money(view.balance)}</span>
+        </div>
+        {view.due.length > 0 && (
+          <div className="mt-2 flex items-center justify-between gap-2">
+            <RemindedNote name={view.name} />
+            <WhatsAppButton name={view.name} rows={view.due} />
+          </div>
+        )}
       </div>
 
       <section>
