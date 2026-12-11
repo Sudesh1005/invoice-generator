@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useId, useMemo } from 'react'
 import Icon from '../components/Icon'
 import { Empty } from '../components/ui'
 import { useStore } from '../lib/store'
@@ -8,12 +8,33 @@ import { PayTag } from './Preview'
 
 const keyOf = (name) => (name?.trim() || 'No customer').toLowerCase()
 
+// The WhatsApp mark: white rim, green speech bubble, white phone. Drawn here, so it works offline.
+const BUBBLE = 'M24 3.5C12.7 3.5 3.5 12.6 3.5 23.8c0 3.7 1 7.2 2.8 10.2L3.5 44.5l10.8-2.8c2.9 1.6 6.2 2.4 9.7 2.4 11.3 0 20.5-9.1 20.5-20.3S35.3 3.5 24 3.5z'
+const PHONE =
+  'M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z'
+export function WhatsAppIcon({ className = 'h-9 w-9' }) {
+  const id = useId()
+  return (
+    <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#5BD066" />
+          <stop offset="1" stopColor="#27B43E" />
+        </linearGradient>
+      </defs>
+      <path d={BUBBLE} fill="#fff" stroke="#cbd5e1" strokeWidth="0.8" />
+      <path d={BUBBLE} fill={`url(#${id})`} transform="translate(24 24) scale(0.84) translate(-24 -24)" />
+      <path d={PHONE} fill="#fff" transform="translate(13.6 13.4) scale(0.87)" />
+    </svg>
+  )
+}
+
 /**
- * Opens WhatsApp with "Hi, <name>, INV-0001 (05 Dec) balance ₹2,000 pending." ready to send,
- * and notes when the customer was last reminded.
+ * The WhatsApp icon: opens WhatsApp with "Hi, <name>, INV-0001 (05 Dec) balance ₹2,000 pending."
+ * ready to send, and notes when the customer was last reminded.
  * rows: the unpaid invoices to list, [{ inv, balance }].
  */
-export function WhatsAppButton({ name, rows, compact = false }) {
+export function WhatsAppButton({ name, rows }) {
   const { data, update } = useStore()
   const key = keyOf(name)
   const href = whatsappLink(phoneOf(data, name), reminderText(name, rows))
@@ -24,13 +45,11 @@ export function WhatsAppButton({ name, rows, compact = false }) {
       target="_blank"
       rel="noopener noreferrer"
       onClick={mark}
+      title="Send WhatsApp reminder"
       aria-label={`WhatsApp reminder to ${name}`}
-      className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg font-semibold text-white bg-[#25D366] hover:bg-[#1ebe5b] ${
-        compact ? 'p-2' : 'px-3 py-2 text-sm'
-      }`}
+      className="inline-flex shrink-0 rounded-full p-0.5 drop-shadow-sm transition hover:scale-105 active:scale-95"
     >
-      <Icon name="chat" className="h-4 w-4" />
-      {!compact && 'WhatsApp'}
+      <WhatsAppIcon />
     </a>
   )
 }
@@ -81,7 +100,7 @@ export function DuesList({ go }) {
                 <Icon name="back" className="h-4 w-4 rotate-180 text-slate-400" />
               </div>
             </button>
-            <WhatsAppButton name={g.name} rows={g.invoices} compact />
+            <WhatsAppButton name={g.name} rows={g.invoices} />
           </div>
         ))}
       </div>
