@@ -8,11 +8,11 @@ import { r2, today, uid } from './utils'
 
 export const PAY_MODES = ['Cash', 'UPI', 'Bank', 'Cheque']
 
-/** How the invoice is paid when it is made: in full, partly, or not yet. */
+/** How the invoice is paid when it is made: in full, partly, or on credit (nothing yet). */
 export const PAY_CHOICES = [
-  ['full', 'Full amount'],
-  ['part', 'Part amount'],
-  ['none', 'Not paid yet'],
+  ['full', 'Full'],
+  ['part', 'Part'],
+  ['none', 'Credit'],
 ]
 
 export const newPayment = (invoiceId, { amount, date, mode = '', note = '' }) => ({

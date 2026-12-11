@@ -195,7 +195,7 @@ export default function InvoiceForm({ initial, mode, go }) {
     if (payNow === 'part') {
       const amt = Number(pay.amount)
       if (!(amt > 0)) return toast('Enter the amount received', 'error')
-      if (r2(amt) >= totals.grandTotal) return toast('That is the full amount: choose "Full amount" instead', 'error')
+      if (r2(amt) >= totals.grandTotal) return toast('That is the full amount: choose "Full" instead', 'error')
     }
     if (mode === 'edit' && !quote && paidBefore > totals.grandTotal)
       return toast(
@@ -712,6 +712,11 @@ export default function InvoiceForm({ initial, mode, go }) {
                 />
               </Field>
             </div>
+          )}
+          {pay.type === 'none' && (
+            <p className="mt-3 text-sm text-slate-500">
+              Full amount on credit. Add payments later on the invoice page.
+            </p>
           )}
           {pay.type !== 'none' && (
             <Field label="Mode (optional)" className="mt-3">
