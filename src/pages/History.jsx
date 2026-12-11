@@ -6,7 +6,7 @@ import { calcTotals, isCancelled, newInvoice, quoteStatus } from '../lib/invoice
 import { fmtDate, money } from '../lib/utils'
 import { isDue, newPayment, oldUnpaid, paidByInvoice, payState } from '../lib/payments'
 import { PayTag, StatusTag } from './Preview'
-import { DuesList } from './Dues'
+import { DuesList, RemindedNote } from './Dues'
 
 const SHOW = [
   ['all', 'All'],
@@ -172,6 +172,7 @@ export default function History({ go, tab = 'invoices' }) {
                 <div className="truncate text-sm text-slate-500">
                   {inv.customer?.name || 'No customer'} · {fmtDate(inv.date)}
                 </div>
+                {!quotes && isDue(stateOf(inv).status) && <RemindedNote name={inv.customer?.name || 'No customer'} />}
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 <div className="text-right">

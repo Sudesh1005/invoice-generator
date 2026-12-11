@@ -65,8 +65,12 @@ export const PAY_STATUS = {
 
 export const isDue = (s) => s === 'part' || s === 'unpaid' || s === 'overdue'
 
-/** Invoices with money still to come, grouped by customer, largest balance first. */
-export function duesByCustomer(data, on = today()) {
+/**
+ * Invoices with money still to come, grouped by customer. Customers to remind come first
+ * (never reminded, then reminded longer ago than the "remind again" days), then the rest;
+ * each group by largest balance.
+ */
+export function duesByCustomer(data, on = today(), now = Date.now()) {
   const paid = paidByInvoice(data.payments)
   const groups = new Map()
   for (const inv of data.invoices) {
@@ -80,7 +84,11 @@ export function duesByCustomer(data, on = today()) {
     if (st.status === 'overdue') g.overdue++
     groups.set(key, g)
   }
-  return [...groups.values()].sort((a, b) => b.balance - a.balance)
+  const days = remindDays(data.settings)
+  const rank = { never: 0, stale: 1, recent: 2 }
+  return [...groups.values()]
+    .map((g) => ({ ...g, remind: reminderState(data.settings.reminded?.[g.key], days, now) }))
+    .sort((a, b) => rank[a.remind.level] - rank[b.remind.level] || b.balance - a.balance)
 }
 
 /**
@@ -129,10 +137,25 @@ export function phoneOf(data, name) {
   return inv?.customer.phone || data.customers.find((c) => c.name.trim().toLowerCase() === key)?.phone || ''
 }
 
+const dayNo = (x) => Math.floor((x - new Date(x).getTimezoneOffset() * 6e4) / 864e5)
+
 /** "Reminded today" / "Reminded 3 days ago", from the time a reminder was last opened. */
 export function remindedText(t, now = Date.now()) {
   if (!t) return ''
-  const day = (x) => Math.floor((x - new Date(x).getTimezoneOffset() * 6e4) / 864e5)
-  const n = day(now) - day(t)
+  const n = dayNo(now) - dayNo(t)
   return n <= 0 ? 'Reminded today' : n === 1 ? 'Reminded yesterday' : `Reminded ${n} days ago`
+}
+
+// Remind again once this many days have passed since the last reminder (Settings).
+export const REMIND_DAY_OPTIONS = [3, 7, 15, 30]
+export const remindDays = (settings) => Number(settings?.remindDays) || 7
+
+/**
+ * Whether a customer with money due should be reminded:
+ * never (no reminder yet), stale (last one `days` or more days ago) or recent.
+ */
+export function reminderState(t, days = 7, now = Date.now()) {
+  if (!t) return { level: 'never', text: 'Not reminded yet' }
+  const n = dayNo(now) - dayNo(t)
+  return { level: n >= days ? 'stale' : 'recent', text: remindedText(t, now), days: n }
 }

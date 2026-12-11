@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Icon from '../components/Icon'
 import { Card, Field, PageTitle, Switch } from '../components/ui'
+import { REMIND_DAY_OPTIONS, remindDays } from '../lib/payments'
 import { requestPersist, useStore } from '../lib/store'
 import { useSync } from '../lib/sync'
 import { DriveCard } from '../components/DriveUI'
@@ -182,6 +183,22 @@ export default function Settings({ go }) {
           </div>
           <Icon name="chevron" className="h-5 w-5 -rotate-90 text-slate-400" />
         </button>
+      </Card>
+
+      <Card title="Payment reminders" subtitle="Customers who owe money and were not reminded for this long are listed first in Dues.">
+        <Field label="Remind again after">
+          <select
+            className="input"
+            value={remindDays(settings)}
+            onChange={(e) => update('settings', (s) => ({ ...s, remindDays: Number(e.target.value) }))}
+          >
+            {REMIND_DAY_OPTIONS.map((d) => (
+              <option key={d} value={d}>
+                {d} days
+              </option>
+            ))}
+          </select>
+        </Field>
       </Card>
 
       <Card title="Danger zone">

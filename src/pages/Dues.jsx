@@ -1,8 +1,8 @@
-import { useId, useMemo } from 'react'
+import { useId, useMemo, useState } from 'react'
 import Icon from '../components/Icon'
 import { Empty } from '../components/ui'
 import { useStore } from '../lib/store'
-import { duesByCustomer, paidByInvoice, payState, phoneOf, remindedText, reminderText, whatsappLink } from '../lib/payments'
+import { duesByCustomer, paidByInvoice, payState, phoneOf, remindDays, reminderState, reminderText, whatsappLink } from '../lib/payments'
 import { fmtDate, money } from '../lib/utils'
 import { PayTag } from './Preview'
 
@@ -54,20 +54,37 @@ export function WhatsAppButton({ name, rows }) {
   )
 }
 
-/** "Reminded 3 days ago", if a reminder was sent to this customer. */
-export function RemindedNote({ name, className = '' }) {
+const REMIND_COLOR = { never: 'text-rose-600', stale: 'text-amber-700', recent: 'text-slate-500' }
+
+/**
+ * When this customer was last reminded, coloured by whether to remind again:
+ * red "Not reminded yet", amber when it was the "remind again" days or longer ago, grey otherwise.
+ * `due`: the customer owes money (only then is "Not reminded yet" shown).
+ */
+export function RemindedNote({ name, due = true, className = '' }) {
   const { data } = useStore()
-  const text = remindedText(data.settings.reminded?.[keyOf(name)])
-  return text ? <span className={`text-xs text-slate-500 ${className}`}>{text}</span> : null
+  const st = reminderState(data.settings.reminded?.[keyOf(name)], remindDays(data.settings))
+  if (st.level === 'never' && !due) return null
+  return (
+    <span className={`inline-flex items-center gap-1 text-xs ${REMIND_COLOR[st.level]} ${className}`} data-remind={st.level}>
+      <Icon name="bell" className="h-3 w-3" />
+      {st.text}
+    </span>
+  )
 }
 
 /** The Dues tab in History: customers who still owe money, largest balance first. */
 export function DuesList({ go }) {
   const { data } = useStore()
-  const groups = useMemo(() => duesByCustomer(data), [data])
-  const total = groups.reduce((s, g) => s + g.balance, 0)
+  const all = useMemo(() => duesByCustomer(data), [data])
+  const total = all.reduce((s, g) => s + g.balance, 0)
+  // Customers to remind: never reminded, or not in the last "remind again" days.
+  const toRemind = all.filter((g) => g.remind.level !== 'recent').length
+  const [onlyRemind, setOnlyRemind] = useState(false)
+  const groups = onlyRemind ? all.filter((g) => g.remind.level !== 'recent') : all
+  const days = remindDays(data.settings)
 
-  if (!groups.length)
+  if (!all.length)
     return (
       <div className="card text-center text-sm text-slate-500">
         <Icon name="check" className="mx-auto mb-2 h-6 w-6 text-emerald-500" />
@@ -80,6 +97,19 @@ export function DuesList({ go }) {
         <span className="text-sm font-medium text-amber-800">Total pending</span>
         <span className="text-lg font-bold text-amber-900">{money(total)}</span>
       </div>
+      {(toRemind > 0 || onlyRemind) && (
+        <div className="flex items-center justify-between gap-3 rounded-xl bg-rose-50 px-4 py-2.5 text-sm ring-1 ring-rose-200">
+          <span className="flex items-center gap-2 text-rose-800">
+            <Icon name="bell" className="h-4 w-4 shrink-0" />
+            {toRemind
+              ? `${toRemind} customer${toRemind === 1 ? '' : 's'} not reminded in ${days} days`
+              : 'Everyone is reminded'}
+          </span>
+          <button className="shrink-0 font-semibold text-rose-700" onClick={() => setOnlyRemind(!onlyRemind)}>
+            {onlyRemind ? 'Show all' : 'Show'}
+          </button>
+        </div>
+      )}
       <div className="card divide-y divide-slate-100 p-0">
         {groups.map((g) => (
           <div key={g.key} className="flex items-center gap-2 pr-3 hover:bg-slate-50">
@@ -93,7 +123,7 @@ export function DuesList({ go }) {
                   {g.invoices.length} bill{g.invoices.length === 1 ? '' : 's'}
                   {g.overdue > 0 && <span className="text-rose-600"> · {g.overdue} overdue</span>}
                 </div>
-                <RemindedNote name={g.name} className="block" />
+                <RemindedNote name={g.name} className="mt-0.5 flex" />
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 <div className="font-semibold text-slate-900">{money(g.balance)}</div>
